@@ -294,9 +294,14 @@ describe("1日1回の削除（10 §8.1、08 §5、D-047、D-048）", () => {
   it("子供が12歳になった月の初めに、1回だけ知らせる（日本時間）", async () => {
     const fam = await newFamily();
     const db0 = await admin();
-    // 日本時間で 2027年3月2日 9:00 に、2015年3月生まれの子供が12歳になる
-    await db0.query("update app.child_profiles set birth_month = '2015-03-01' where id = $1", [fam.childId]);
-    const now = new Date("2027-03-02T00:00:00Z");
+    // 今月（日本時間）の2日 9:00 に、12年前の今月に生まれた子供が12歳になる。
+    // 未来の時刻にすると、同時に動くほかのテストの通知を「30日を過ぎた通知」として消してしまうため、今月の時刻にする
+    const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    const y = jst.getUTCFullYear();
+    const m = jst.getUTCMonth();
+    const birth = `${y - 12}-${String(m + 1).padStart(2, "0")}-01`;
+    await db0.query("update app.child_profiles set birth_month = $2 where id = $1", [fam.childId, birth]);
+    const now = new Date(Date.UTC(y, m, 2, 0, 0));
     await runDaily(db, fakeDeps().deps, now);
     await runDaily(db, fakeDeps().deps, now);
     const n = await db0.query<{ n: number }>(
