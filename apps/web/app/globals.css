@@ -1,12 +1,161 @@
 @import "tailwindcss";
 
+/*
+ * デザインの基本（12 §2, D-044）
+ * ポップで明るい原色の配色。おもちゃ箱のように、太い線と、押すと沈む立体的なボタンにする。
+ * 色だけで意味を伝えない（NFR-US-04）。文字の色は ink（紺）にして、コントラストを確保する。
+ */
+@theme {
+  --color-ink: #1f2a56;
+  --color-ink-soft: #4a5480;
+  --color-cream: #fff8e6;
+  --color-sky: #5ec8f2;
+  --color-sky-light: #d9f2fc;
+  --color-sky-deep: #2b8fd6;
+  --color-sun: #ffd23f;
+  --color-sun-light: #fff3c2;
+  --color-sun-deep: #f2b705;
+  --color-cherry: #d92b3a; /* 白文字で 4.8:1（WCAG AA） */
+  --color-cherry-light: #ffe0e2;
+  --color-cherry-deep: #c22432;
+  --color-leaf: #3fbf6f;
+  --color-leaf-light: #dcf5e5;
+  --color-leaf-deep: #2a9152;
+  --color-tangerine: #ff9933;
+  --color-tangerine-light: #ffe8cf;
+  --color-wood: #c98b55;
+
+  --font-pop: var(--font-rounded), "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+}
+
 :root {
   color-scheme: light;
 }
 
 body {
-  background: #fffaf0;
-  color: #1f2937;
-  font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-pop);
   -webkit-tap-highlight-color: transparent;
+  /* 日本語を文節で折り返し、「る」だけが次の行に残るのを防ぐ（対応ブラウザのみ） */
+  word-break: auto-phrase;
+}
+
+@layer components {
+  /* カード：白地に太い紺の線と、ずらした影 */
+  .toy-card {
+    background: #fff;
+    border: 3px solid var(--color-ink);
+    border-radius: 1.5rem;
+    box-shadow: 4px 4px 0 var(--color-ink);
+  }
+
+  /* ボタン：押すと沈む。保護者モードの最小の大きさ 44px（12 §8） */
+  .toy-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 1rem;
+    border: 3px solid var(--color-ink);
+    border-radius: 1rem;
+    background: #fff;
+    color: var(--color-ink);
+    font-weight: 800;
+    box-shadow: 0 4px 0 var(--color-ink);
+    transition: transform 80ms ease, box-shadow 80ms ease;
+    user-select: none;
+  }
+  .toy-btn:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+  .toy-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .toy-btn:focus-visible,
+  .toy-card:focus-visible {
+    outline: 4px solid var(--color-sky-deep);
+    outline-offset: 3px;
+  }
+
+  /* 子供モードの大きなボタン（64px 以上） */
+  .toy-btn-lg {
+    min-height: 4rem;
+    border-radius: 1.5rem;
+    font-size: 1.375rem;
+  }
+
+  .toy-btn-red {
+    background: var(--color-cherry);
+    color: #fff;
+  }
+  .toy-btn-yellow {
+    background: var(--color-sun);
+  }
+  .toy-btn-blue {
+    background: var(--color-sky);
+  }
+  /* 緑に白文字はコントラストが足りないため、紺の文字にする */
+  .toy-btn-green {
+    background: var(--color-leaf);
+  }
+  .toy-btn-ink {
+    background: var(--color-ink);
+    color: #fff;
+  }
+
+  /* 入力欄 */
+  .toy-input {
+    width: 100%;
+    border: 3px solid var(--color-ink);
+    border-radius: 1rem;
+    background: #fff;
+    padding: 0.75rem 1rem;
+    font-size: 1.125rem;
+  }
+  .toy-input:focus {
+    outline: 4px solid var(--color-sky);
+    outline-offset: 1px;
+  }
+
+  /* 小さなラベル（シールのように少し傾ける） */
+  .toy-sticker {
+    display: inline-block;
+    border: 2px solid var(--color-ink);
+    border-radius: 999px;
+    padding: 0.1rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 800;
+    transform: rotate(-3deg);
+  }
+
+  /* 子供モードの背景：空色の水玉 */
+  .bg-pop-dots {
+    background-color: var(--color-sky-light);
+    background-image: radial-gradient(rgb(255 255 255 / 0.9) 18%, transparent 19%),
+      radial-gradient(rgb(255 255 255 / 0.9) 18%, transparent 19%);
+    background-size: 36px 36px;
+    background-position:
+      0 0,
+      18px 18px;
+  }
+
+  /* 保護者モードの背景：クリーム色の細いストライプ */
+  .bg-pop-stripes {
+    background-color: var(--color-cream);
+    background-image: repeating-linear-gradient(135deg, rgb(255 210 63 / 0.12) 0 14px, transparent 14px 28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toy-btn {
+    transition: none;
+  }
+  /* 長押しの進み具合は、動かさずにすぐ表示する */
+  .toy-press-fill {
+    transition: none !important;
+  }
 }

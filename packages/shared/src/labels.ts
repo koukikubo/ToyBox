@@ -88,3 +88,17 @@ export const MEETING_SAFETY_TIPS = [
   "明るい時間帯に会いましょう",
   "自宅や人目のない場所での受け渡し、外部の SNS への誘導、子供の個人情報の送信は禁止です",
 ] as const;
+
+const deadlineFormat = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  month: "numeric",
+  day: "numeric",
+  weekday: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** 期限を日本時間で表示する（例：12/22(火) 18:00）。NFR-DI-06 */
+export function formatJst(d: Date): string {
+  return deadlineFormat.format(d);
+}

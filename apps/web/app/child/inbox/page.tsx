@@ -3,18 +3,18 @@
 import { useState } from "react";
 import { applyExchangeAction, exchangeStatusChildLabel, isActive, type Exchange } from "@toy/shared";
 import { useStore } from "@/lib/store";
-import { ChildShell, ErrorText, useInboxCount, useRequireMode } from "@/components/ui";
+import { ChildShell, ChildTitle, ErrorText, useInboxCount, useRequireMode } from "@/components/ui";
 
 function Toys({ ids }: { ids: string[] }) {
   const { state } = useStore();
   return (
-    <span className="flex flex-wrap gap-1">
+    <span className="flex flex-wrap gap-2">
       {ids.map((id) => {
         const l = state.listings.find((x) => x.id === id);
         return (
-          <span key={id} className="flex items-center gap-1 rounded-xl bg-amber-100 px-2 py-1">
+          <span key={id} className="flex items-center gap-1 rounded-2xl border-2 border-ink bg-white px-2 py-1">
             <span className="text-3xl">{l?.emoji}</span>
-            <span className="text-sm">{l?.name}</span>
+            <span className="text-sm font-bold">{l?.name}</span>
           </span>
         );
       })}
@@ -22,33 +22,45 @@ function Toys({ ids }: { ids: string[] }) {
   );
 }
 
-function Incoming({ ex }: { ex: Exchange }) {
+// C-05 とどいた：届いた申し込みに「いいよ」「いやだ」で答える
+function Incoming({ ex, onAnswered }: { ex: Exchange; onAnswered: (message: string) => void }) {
   const { state, run } = useStore();
   const [error, setError] = useState<string | null>(null);
   const from = state.children.find((c) => c.id === ex.requesterChildId);
-  const act = (action: "partner_child_accept" | "partner_child_decline") =>
-    setError(run((s, actor, _id, now) => applyExchangeAction(s, ex.id, action, actor, now)));
+  const act = (action: "partner_child_accept" | "partner_child_decline") => {
+    const e = run((s, actor, _id, now) => applyExchangeAction(s, ex.id, action, actor, now));
+    setError(e);
+    if (!e) onAnswered(action === "partner_child_accept" ? "おうちのひとが かくにんするよ" : "わかったよ。おともだちに つたえるね");
+  };
   return (
-    <li className="rounded-3xl bg-white p-4 shadow-sm">
-      <p className="text-lg font-bold">
-        {from?.avatar} {from?.nickname} から「こうかん したいな」
+    <li className="toy-card p-4">
+      <p className="flex items-center gap-2 text-lg font-extrabold">
+        <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-ink bg-sun-light text-2xl">{from?.avatar}</span>
+        <span>
+          {from?.nickname} から
+          <span className="block">「こうかん したいな」</span>
+        </span>
       </p>
-      <div className="mt-3 space-y-2 text-base">
-        <p>あなたが あげる：</p>
+      {/* 自分のおもちゃがなくなることを先に分かってもらうため、「あげる」を上にする（12 §5.1） */}
+      <div className="mt-3 rounded-2xl bg-cherry-light p-3">
+        <p className="text-base font-extrabold">あげる</p>
         <Toys ids={ex.getListingIds} />
-        <p className="pt-2">あなたが もらう：</p>
+      </div>
+      <p className="my-1 text-center text-2xl" aria-hidden>⇅</p>
+      <div className="rounded-2xl bg-leaf-light p-3">
+        <p className="text-base font-extrabold">もらう</p>
         <Toys ids={ex.giveListingIds} />
       </div>
       <ErrorText error={error} />
+      {/* 「いいよ」「いやだ」は同じ大きさ・同じ強さにして、どちらかに誘導しない（UX-03, D-044） */}
       <div className="mt-4 grid grid-cols-2 gap-3">
-        <button onClick={() => act("partner_child_decline")} className="rounded-2xl bg-gray-200 py-4 text-xl font-bold active:scale-95">
-          🙅 いやだ
-        </button>
-        <button onClick={() => act("partner_child_accept")} className="rounded-2xl bg-amber-500 py-4 text-xl font-bold text-white active:scale-95">
+        <button onClick={() => act("partner_child_accept")} className="toy-btn toy-btn-lg">
           🙆 いいよ
         </button>
+        <button onClick={() => act("partner_child_decline")} className="toy-btn toy-btn-lg">
+          🙅 いやだ
+        </button>
       </div>
-      <p className="mt-2 text-center text-sm text-gray-500">「いいよ」のあと、おうちのひとが きめるよ</p>
     </li>
   );
 }
@@ -57,6 +69,7 @@ export default function Inbox() {
   const ok = useRequireMode("child");
   const { state, session } = useStore();
   const badge = useInboxCount();
+  const [notice, setNotice] = useState<string | null>(null);
   if (!ok) return null;
   const me = session.childId;
   const incoming = state.exchanges.filter((e) => e.partnerChildId === me && e.status === "pending_partner_child");
@@ -66,22 +79,28 @@ export default function Inbox() {
 
   return (
     <ChildShell active="/child/inbox/" badge={badge}>
-      <h1 className="text-2xl font-bold">とどいた こうかん</h1>
-      <ul className="mt-4 space-y-4">
+      <ChildTitle>📮 とどいた</ChildTitle>
+      {notice && (
+        <p role="status" className="toy-card mt-4 bg-sun-light p-4 text-center text-xl font-extrabold">
+          {notice}
+        </p>
+      )}
+      <ul className="mt-4 space-y-5">
         {incoming.map((e) => (
-          <Incoming key={e.id} ex={e} />
+          <Incoming key={e.id} ex={e} onAnswered={setNotice} />
         ))}
       </ul>
-      {incoming.length === 0 && <p className="mt-4 text-lg text-gray-500">いまは ないよ</p>}
+      {incoming.length === 0 && !notice && <p className="mt-4 text-lg font-bold text-ink-soft">いまは ないよ</p>}
 
-      <h2 className="mt-8 text-xl font-bold">こうかんの ようす</h2>
+      <h2 className="mt-8 text-xl font-extrabold">こうかんの ようす</h2>
       <ul className="mt-3 space-y-3">
         {others.map((e) => (
-          <li key={e.id} className="rounded-3xl bg-white p-4">
+          <li key={e.id} className={`toy-card p-3 ${isActive(e.status) ? "" : "opacity-70"}`}>
             <Toys ids={e.requesterChildId === me ? e.getListingIds : e.giveListingIds} />
-            <p className="mt-2 text-lg">{exchangeStatusChildLabel[e.status]}</p>
+            <p className="mt-2 text-lg font-bold">{exchangeStatusChildLabel[e.status]}</p>
           </li>
         ))}
+        {others.length === 0 && <p className="text-base text-ink-soft">まだ ないよ</p>}
       </ul>
     </ChildShell>
   );

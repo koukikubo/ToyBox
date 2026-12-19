@@ -1,10 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { listingStatusChildLabel } from "@toy/shared";
+import { listingStatusChildLabel, type ListingStatus } from "@toy/shared";
 import { useStore } from "@/lib/store";
-import { ChildShell, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
+import { ChildShell, ChildTitle, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
 
+const STATUS_COLOR: Partial<Record<ListingStatus, string>> = {
+  pending_approval: "bg-sun",
+  published: "bg-leaf-light",
+  reserved: "bg-sky",
+  exchanged: "bg-tangerine-light",
+};
+
+// C-06 わたしの
 export default function Mine() {
   const ok = useRequireMode("child");
   const { state, session } = useStore();
@@ -13,16 +21,16 @@ export default function Mine() {
   const mine = state.listings.filter((l) => l.childId === session.childId && l.status !== "withdrawn");
   return (
     <ChildShell active="/child/mine/" badge={badge}>
-      <h1 className="text-2xl font-bold">わたしの おもちゃ</h1>
-      <Link href="/child/new/" className="mt-4 block rounded-3xl bg-amber-500 py-5 text-center text-2xl font-bold text-white shadow active:scale-95">
+      <ChildTitle>🎁 わたしの おもちゃ</ChildTitle>
+      <Link href="/child/new/" className="toy-btn toy-btn-lg toy-btn-green mt-4 w-full">
         ➕ おもちゃを だす
       </Link>
-      <ul className="mt-4 grid grid-cols-2 gap-3">
+      <ul className="mt-5 grid grid-cols-2 gap-4">
         {mine.map((l) => (
-          <li key={l.id} className="rounded-3xl bg-white p-3">
+          <li key={l.id} className="toy-card p-2.5">
             <ToyEmoji listing={l} />
-            <p className="mt-2 font-bold">{l.name}</p>
-            <p className="text-sm text-gray-600">{listingStatusChildLabel[l.status]}</p>
+            <p className="mt-2 font-extrabold">{l.name}</p>
+            <span className={`toy-sticker mt-1 ${STATUS_COLOR[l.status] ?? "bg-white"}`}>{listingStatusChildLabel[l.status]}</span>
           </li>
         ))}
       </ul>

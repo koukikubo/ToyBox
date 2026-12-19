@@ -4,32 +4,54 @@ import Link from "next/link";
 import { useState } from "react";
 import { CATEGORIES, conditionLabel, createListingRequest, LISTING_CHECKLIST, type ToyCondition } from "@toy/shared";
 import { useStore } from "@/lib/store";
-import { ChildShell, ErrorText, useInboxCount, useRequireMode } from "@/components/ui";
+import { CATEGORY_ICON, CONDITION_ICON } from "@/lib/icons";
+import { ChildShell, ChildTitle, ErrorText, useInboxCount, useRequireMode } from "@/components/ui";
 
 // プロトタイプでは写真の代わりに絵文字を選ぶ（本番は写真。FR-020, FR-023）
 const EMOJIS = ["🚗", "🚒", "🚂", "✈️", "🚀", "🧸", "🐶", "🦖", "🧱", "🧩", "🎲", "🪀", "🍳", "🎨", "⚽", "🎹"];
+
+// 1つの画面に1つの質問（12 §5.4）
+const STEPS = ["しゃしん", "なまえ", "なかま", "ようす", "かくにん"] as const;
 
 export default function NewListing() {
   const ok = useRequireMode("child");
   const { session, run } = useStore();
   const badge = useInboxCount();
+  const [step, setStep] = useState(0);
   const [emoji, setEmoji] = useState("");
+  const [photoChecked, setPhotoChecked] = useState(false);
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<string>(CATEGORIES[0]);
-  const [condition, setCondition] = useState<ToyCondition>("good");
+  const [category, setCategory] = useState<string>("");
+  const [condition, setCondition] = useState<ToyCondition | "">("");
   const [description, setDescription] = useState("");
-  const [checks, setChecks] = useState<boolean[]>(LISTING_CHECKLIST.map(() => false));
+  const [finalChecks, setFinalChecks] = useState<boolean[]>([false, false]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   if (!ok) return null;
 
-  const submit = () => {
-    if (checks.some((c) => !c)) {
-      setError("おうちのひとと いっしょに、ぜんぶ たしかめてね");
+  // 写真の確認（顔・名札など）は写真の段階で、残りは最後に、保護者と一緒に確かめる
+  const [photoRule, ...finalRules] = LISTING_CHECKLIST;
+
+  const canNext = [emoji !== "" && photoChecked, name.trim() !== "", category !== "", condition !== "", finalChecks.every(Boolean)][step];
+
+  const next = () => {
+    setError(null);
+    if (!canNext) {
+      setError(step === 0 ? "えらんで、おうちのひとと たしかめてね" : step === 4 ? "おうちのひとと いっしょに、ぜんぶ たしかめてね" : "えらんでね");
+      return;
+    }
+    if (step < STEPS.length - 1) {
+      setStep(step + 1);
       return;
     }
     const e = run((s, actor, newId, now) =>
-      createListingRequest(s, { childId: session.childId ?? "", name, category, condition, description, emoji }, actor, newId, now),
+      createListingRequest(
+        s,
+        { childId: session.childId ?? "", name, category, condition: condition as ToyCondition, description, emoji },
+        actor,
+        newId,
+        now,
+      ),
     );
     setError(e);
     if (!e) setDone(true);
@@ -38,11 +60,11 @@ export default function NewListing() {
   if (done) {
     return (
       <ChildShell active="/child/mine/" badge={badge}>
-        <div className="mt-10 text-center">
+        <div className="toy-card mt-8 p-6 text-center">
           <p className="text-7xl">{emoji}</p>
-          <p className="mt-4 text-2xl font-bold">おうちのひとに みてもらおう</p>
-          <p className="mt-2 text-lg text-gray-600">おうちのひとが いいよって いったら、みんなに みえるよ</p>
-          <Link href="/child/mine/" className="mt-8 inline-block rounded-2xl bg-amber-500 px-6 py-4 text-lg font-bold text-white">
+          <p className="mt-4 text-2xl font-extrabold">おうちのひとに みてもらおう</p>
+          <p className="mt-2 text-lg text-ink-soft">おうちのひとが いいよって いったら、みんなに みえるよ</p>
+          <Link href="/child/mine/" className="toy-btn toy-btn-lg toy-btn-yellow mt-6 w-full">
             わたしの おもちゃへ
           </Link>
         </div>
@@ -50,85 +72,121 @@ export default function NewListing() {
     );
   }
 
+  const choice = (selected: boolean) =>
+    `min-h-16 rounded-2xl border-[3px] p-3 text-lg font-bold ${selected ? "border-ink bg-sun shadow-[0_3px_0_var(--color-ink)]" : "border-ink/20 bg-white"}`;
+
   return (
     <ChildShell active="/child/mine/" badge={badge}>
-      <Link href="/child/mine/" className="text-lg text-amber-700">← もどる</Link>
-      <h1 className="mt-2 text-2xl font-bold">おもちゃを だす</h1>
-
-      <section className="mt-4 rounded-3xl bg-white p-4">
-        <h2 className="text-lg font-bold">① しゃしん（デモでは えを えらぶ）</h2>
-        <div className="mt-2 grid grid-cols-4 gap-2">
-          {EMOJIS.map((e) => (
-            <button
-              key={e}
-              onClick={() => setEmoji(e)}
-              className={`rounded-2xl border-4 py-2 text-4xl ${emoji === e ? "border-amber-500 bg-amber-50" : "border-transparent bg-gray-50"}`}
-              aria-pressed={emoji === e}
-            >
-              {e}
-            </button>
+      <div className="flex items-center justify-between">
+        {step === 0 ? (
+          <Link href="/child/mine/" className="toy-btn">← やめる</Link>
+        ) : (
+          <button onClick={() => { setError(null); setStep(step - 1); }} className="toy-btn">← もどる</button>
+        )}
+        <span className="flex gap-1.5" aria-label={`${STEPS.length}このうち ${step + 1}こめ`}>
+          {STEPS.map((_, i) => (
+            <span key={i} className={`h-4 w-4 rounded-full border-2 border-ink ${i < step ? "bg-leaf" : i === step ? "bg-sun" : "bg-white"}`} />
           ))}
-        </div>
-      </section>
+        </span>
+      </div>
 
-      <section className="mt-4 space-y-3 rounded-3xl bg-white p-4">
-        <h2 className="text-lg font-bold">② おもちゃの こと</h2>
-        <label className="block">
-          <span>なまえ</span>
-          <input className="mt-1 w-full rounded-xl border-2 border-amber-200 p-3 text-lg" value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label className="block">
-          <span>しゅるい</span>
-          <select className="mt-1 w-full rounded-xl border-2 border-amber-200 p-3 text-lg" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
+      {step === 0 && (
+        <section className="mt-4">
+          <ChildTitle>📷 しゃしんを とろう</ChildTitle>
+          <p className="mt-2 text-sm font-bold text-ink-soft">（みほんでは えを えらぶよ）</p>
+          <div className="mt-4 grid grid-cols-4 gap-2">
+            {EMOJIS.map((e) => (
+              <button key={e} onClick={() => setEmoji(e)} className={choice(emoji === e)} aria-pressed={emoji === e}>
+                <span className="text-4xl leading-none">{e}</span>
+              </button>
             ))}
-          </select>
-        </label>
-        <div>
-          <span>じょうたい</span>
-          <div className="mt-1 grid grid-cols-3 gap-2">
+          </div>
+          <label className="toy-card mt-4 flex min-h-16 items-center gap-3 bg-sun-light p-3 text-base font-bold">
+            <input type="checkbox" className="h-6 w-6 shrink-0" checked={photoChecked} onChange={(e) => setPhotoChecked(e.target.checked)} />
+            おうちのひと：{photoRule}
+          </label>
+        </section>
+      )}
+
+      {step === 1 && (
+        <section className="mt-4">
+          <ChildTitle>✏️ なまえは？</ChildTitle>
+          <input
+            className="toy-input mt-4 min-h-16 text-xl"
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="れい：あかい くるま"
+            autoFocus
+          />
+        </section>
+      )}
+
+      {step === 2 && (
+        <section className="mt-4">
+          <ChildTitle>🧺 どれの なかま？</ChildTitle>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {CATEGORIES.map((c) => (
+              <button key={c} onClick={() => setCategory(c)} className={choice(category === c)} aria-pressed={category === c}>
+                <span className="block text-4xl">{CATEGORY_ICON[c]}</span>
+                {c}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {step === 3 && (
+        <section className="mt-4">
+          <ChildTitle>🔎 どんな ようす？</ChildTitle>
+          <div className="mt-4 grid gap-3">
             {(Object.keys(conditionLabel) as ToyCondition[]).map((c) => (
-              <button
-                key={c}
-                onClick={() => setCondition(c)}
-                className={`rounded-xl p-2 text-sm ${condition === c ? "bg-amber-500 font-bold text-white" : "bg-gray-100"}`}
-              >
+              <button key={c} onClick={() => setCondition(c)} className={`${choice(condition === c)} flex items-center gap-3 text-left`} aria-pressed={condition === c}>
+                <span className="text-4xl">{CONDITION_ICON[c]}</span>
                 {conditionLabel[c]}
               </button>
             ))}
           </div>
-        </div>
-        <label className="block">
-          <span>せつめい（きず・よごれ・たりない ぶひん）</span>
-          <textarea className="mt-1 w-full rounded-xl border-2 border-amber-200 p-3" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-      </section>
+          <label className="mt-4 block">
+            <span className="text-base font-bold">きず・よごれ・たりない ぶひん（おうちのひとと かこう）</span>
+            <textarea className="toy-input mt-1" rows={3} maxLength={300} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </label>
+        </section>
+      )}
 
-      <section className="mt-4 rounded-3xl bg-white p-4">
-        <h2 className="text-lg font-bold">③ おうちのひとと たしかめよう</h2>
-        <ul className="mt-2 space-y-2">
-          {LISTING_CHECKLIST.map((c, i) => (
-            <li key={c}>
-              <label className="flex items-start gap-3 rounded-xl bg-gray-50 p-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-5 w-5 shrink-0"
-                  checked={checks[i]}
-                  onChange={(e) => setChecks(checks.map((v, j) => (j === i ? e.target.checked : v)))}
-                />
-                {c}
-              </label>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {step === 4 && (
+        <section className="mt-4">
+          <ChildTitle>👀 おうちのひとと かくにん</ChildTitle>
+          <div className="toy-card mt-4 flex items-center gap-3 p-4">
+            <span className="text-5xl">{emoji}</span>
+            <div>
+              <p className="text-xl font-extrabold">{name}</p>
+              <p className="text-sm text-ink-soft">{category}・{condition && conditionLabel[condition]}</p>
+            </div>
+          </div>
+          <ul className="mt-3 space-y-2">
+            {finalRules.map((c, i) => (
+              <li key={c}>
+                <label className="toy-card flex min-h-16 items-center gap-3 bg-sun-light p-3 text-base font-bold">
+                  <input
+                    type="checkbox"
+                    className="h-6 w-6 shrink-0"
+                    checked={finalChecks[i]}
+                    onChange={(e) => setFinalChecks(finalChecks.map((v, j) => (j === i ? e.target.checked : v)))}
+                  />
+                  {c}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="mt-4">
         <ErrorText error={error} />
       </div>
-      <button onClick={submit} className="mt-4 w-full rounded-3xl bg-amber-500 py-5 text-2xl font-bold text-white shadow active:scale-95">
-        おうちのひとに みてもらう
+      <button onClick={next} className={`toy-btn toy-btn-lg mt-5 w-full ${step === STEPS.length - 1 ? "toy-btn-red" : "toy-btn-blue"}`}>
+        {step === STEPS.length - 1 ? "おうちのひとに みてもらう" : "つぎへ"}
       </button>
     </ChildShell>
   );

@@ -12,6 +12,7 @@ import {
   isVisibleTo,
   MEETING_SAFETY_TIPS,
   MESSAGE_MAX_LENGTH,
+  formatJst,
   sendMessage,
   type ExchangeAction,
 } from "@toy/shared";
@@ -43,8 +44,10 @@ function Detail() {
   if (!ex || !isVisibleTo(ex, session.familyId)) {
     return (
       <div className="p-6">
-        <p>この交換は表示できません。</p>
-        <Link href="/parent/" className="text-blue-600 underline">戻る</Link>
+        <div className="toy-card p-6 text-center">
+          <p className="font-bold">この交換は表示できません。</p>
+          <Link href="/parent/" className="toy-btn mt-4 w-full">戻る</Link>
+        </div>
       </div>
     );
   }
@@ -62,7 +65,7 @@ function Detail() {
       !(a === "confirm_receipt" && ex.receiptConfirmedBy.includes(session.familyId)),
   );
   const deadline = nextDeadline(ex);
-  const fmt = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const fmt = formatJst;
   function isAllowedNow(a: ExchangeAction) {
     const map: Record<string, ExchangeAction[]> = {
       pending_own_parent: ["own_parent_approve", "own_parent_reject", "cancel"],
@@ -82,24 +85,24 @@ function Detail() {
   const ToyList = ({ ids }: { ids: string[] }) => (
     <ul className="mt-2 space-y-2">
       {ids.map((lid) => (
-        <li key={lid} className="flex items-center gap-3">
+        <li key={lid} className="flex items-center gap-2">
           <ToyEmoji listing={listing(lid)} size="sm" />
-          <span className="font-bold">{listing(lid).name}</span>
+          <span className="text-sm font-extrabold">{listing(lid).name}</span>
         </li>
       ))}
     </ul>
   );
 
   return (
-    <div className="min-h-dvh bg-gray-50">
+    <div className="bg-pop-stripes min-h-dvh">
       <DemoBar />
       <main className="px-4 pb-10 pt-4">
-        <Link href="/parent/" className="text-sm text-blue-600">← 保護者ホーム</Link>
-        <h1 className="mt-2 text-xl font-bold">交換の詳細</h1>
-        <p className="mt-1 inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-bold">{exchangeStatusLabel[ex.status]}</p>
-        {ex.endReason && <p className="mt-1 text-sm text-gray-600">{endReasonLabel[ex.endReason]}</p>}
+        <Link href="/parent/" className="toy-btn text-sm">← ホーム</Link>
+        <h1 className="mt-4 text-2xl font-extrabold">交換の詳細</h1>
+        <p className="mt-2"><span className="toy-sticker bg-sun text-sm">{exchangeStatusLabel[ex.status]}</span></p>
+        {ex.endReason && <p className="mt-2 text-sm font-bold text-ink-soft">{endReasonLabel[ex.endReason]}</p>}
         {deadline && (
-          <p className="mt-1 text-sm text-gray-600">
+          <p className="mt-2 rounded-xl bg-white/80 p-2 text-sm font-bold">⏰ 
             {deadline.kind === "auto_complete"
               ? `${fmt(deadline.at)} に自動で完了します（受け取っていない場合は「相手が来なかった」を押してください）`
               : `期限：${fmt(deadline.at)}（過ぎると、この交換は終了します）`}
@@ -107,12 +110,12 @@ function Detail() {
         )}
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <section className="rounded-2xl bg-white p-3">
-            <p className="text-xs text-gray-500">出す（{child(mineIsRequester ? ex.requesterChildId : ex.partnerChildId)?.nickname}）</p>
+          <section className="toy-card bg-cherry-light p-3">
+            <p className="text-xs font-extrabold">出す（{child(mineIsRequester ? ex.requesterChildId : ex.partnerChildId)?.nickname}）</p>
             <ToyList ids={myGive} />
           </section>
-          <section className="rounded-2xl bg-white p-3">
-            <p className="text-xs text-gray-500">もらう（{child(mineIsRequester ? ex.partnerChildId : ex.requesterChildId)?.nickname}さん）</p>
+          <section className="toy-card bg-leaf-light p-3">
+            <p className="text-xs font-extrabold">もらう（{child(mineIsRequester ? ex.partnerChildId : ex.requesterChildId)?.nickname}さん）</p>
             <ToyList ids={myGet} />
           </section>
         </div>
@@ -120,29 +123,30 @@ function Detail() {
         <div className="mt-4">
           <ErrorText error={error} />
         </div>
-        <div className="mt-4 grid gap-2">
+        <div className="mt-5 grid gap-3">
           {actions.map((a) => (
             <button
               key={a}
               onClick={() => act(a)}
-              className={`rounded-xl py-3 font-bold ${a.endsWith("approve") || a === "confirm_receipt" ? "bg-gray-800 text-white" : "bg-white text-gray-700 shadow-sm"}`}
+              className={`toy-btn ${a.endsWith("approve") || a === "confirm_receipt" ? "toy-btn-green" : ""}`}
             >
               {ACTION_LABEL[a]}
             </button>
           ))}
-          {ex.status === "pending_partner_child" && <p className="text-sm text-gray-500">相手のお子さんの返事を待っています。</p>}
+          {ex.status === "pending_partner_child" && <p className="text-sm font-bold text-ink-soft">相手のお子さんの返事を待っています。</p>}
           {ex.status === "established" && ex.receiptConfirmedBy.length === 1 && (
-            <p className="text-sm text-gray-500">
+            <p className="text-sm font-bold text-ink-soft">
               {ex.receiptConfirmedBy.includes(session.familyId) ? "相手の受け取りの確認を待っています。" : "相手は受け取りを確認しました。"}
             </p>
           )}
         </div>
 
         {ex.status === "established" && (
-          <section className="mt-6 rounded-2xl bg-white p-4">
-            <h2 className="font-bold">{partnerFamily?.displayName}とのメッセージ</h2>
-            <p className="text-xs text-gray-500">日時と場所を決めましょう。交換が終わると、メッセージは削除されます。</p>
-            <ul className="mt-3 space-y-1 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+          <section className="toy-card mt-7 p-4">
+            <h2 className="text-lg font-extrabold">💬 {partnerFamily?.displayName}とのメッセージ</h2>
+            <p className="text-xs font-bold text-ink-soft">日時と場所を決めましょう。交換が終わると、メッセージは削除されます。</p>
+            <ul className="mt-3 space-y-1 rounded-2xl border-2 border-ink bg-sun-light p-3 text-xs font-bold">
+              <li className="text-sm font-extrabold">🛡️ 安全のために</li>
               {MEETING_SAFETY_TIPS.map((t) => (
                 <li key={t}>・{t}</li>
               ))}
@@ -152,7 +156,7 @@ function Detail() {
                 const mine = m.fromFamilyId === session.familyId;
                 return (
                   <li key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                    <span className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-gray-800 text-white" : "bg-gray-100"}`}>{m.text}</span>
+                    <span className={`max-w-[80%] rounded-2xl border-2 border-ink px-3 py-2 text-sm ${mine ? "bg-sky-light" : "bg-white"}`}>{m.text}</span>
                   </li>
                 );
               })}
@@ -167,20 +171,20 @@ function Detail() {
               }}
             >
               <input
-                className="min-w-0 flex-1 rounded-xl border border-gray-300 p-2"
+                className="toy-input min-w-0 flex-1 text-base"
                 value={text}
                 maxLength={MESSAGE_MAX_LENGTH}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="メッセージ（文字のみ）"
               />
-              <button className="rounded-xl bg-gray-800 px-4 font-bold text-white">送信</button>
+              <button className="toy-btn toy-btn-blue">送信</button>
             </form>
           </section>
         )}
 
         <button
           onClick={() => alert("プロトタイプのため、通報は送信されません。本番では運営が確認し、重大な内容は自動で非公開になります。")}
-          className="mt-6 w-full rounded-xl py-2 text-sm text-red-600 underline"
+          className="mt-8 min-h-11 w-full text-sm font-bold text-cherry-deep underline"
         >
           この交換・相手を通報する
         </button>

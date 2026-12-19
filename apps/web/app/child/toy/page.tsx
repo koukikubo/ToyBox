@@ -5,8 +5,10 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { conditionLabel, createExchangeRequest, isRequestable } from "@toy/shared";
 import { useStore } from "@/lib/store";
+import { CONDITION_ICON } from "@/lib/icons";
 import { ChildShell, ErrorText, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
 
+// C-02 おもちゃ と C-03 こうかんの申し込み
 function ToyDetail() {
   const ok = useRequireMode("child");
   const id = useSearchParams().get("id");
@@ -22,8 +24,10 @@ function ToyDetail() {
   if (!toy || !isRequestable(toy, session.familyId)) {
     return (
       <ChildShell active="/child/" badge={badge}>
-        <p className="mt-10 text-center text-lg">このおもちゃは いま みられないよ</p>
-        <Link href="/child/" className="mt-6 block text-center text-amber-700 underline">もどる</Link>
+        <div className="toy-card mt-10 p-6 text-center">
+          <p className="text-lg font-bold">このおもちゃは いま みられないよ</p>
+          <Link href="/child/" className="toy-btn toy-btn-lg toy-btn-blue mt-4 w-full">もどる</Link>
+        </div>
       </ChildShell>
     );
   }
@@ -49,11 +53,11 @@ function ToyDetail() {
   if (sent) {
     return (
       <ChildShell active="/child/" badge={badge}>
-        <div className="mt-10 text-center">
-          <p className="text-7xl">📨</p>
-          <p className="mt-4 text-2xl font-bold">おうちのひとに おねがいしたよ</p>
-          <p className="mt-2 text-lg text-gray-600">おうちのひとが いいよって いったら、おともだちに とどくよ</p>
-          <Link href="/child/inbox/" className="mt-8 inline-block rounded-2xl bg-amber-500 px-6 py-4 text-lg font-bold text-white">
+        <div className="toy-card mt-8 p-6 text-center">
+          <p className="text-7xl" aria-hidden>📨</p>
+          <p className="mt-4 text-2xl font-extrabold">おうちのひとに おねがいしたよ</p>
+          <p className="mt-2 text-lg text-ink-soft">おうちのひとが いいよって いったら、おともだちに とどくよ</p>
+          <Link href="/child/inbox/" className="toy-btn toy-btn-lg toy-btn-yellow mt-6 w-full">
             ようすを みる
           </Link>
         </div>
@@ -63,28 +67,37 @@ function ToyDetail() {
 
   return (
     <ChildShell active="/child/" badge={badge}>
-      <Link href="/child/" className="text-lg text-amber-700">← もどる</Link>
-      <div className="mt-3 rounded-3xl bg-white p-4">
+      <Link href="/child/" className="toy-btn mb-3">← もどる</Link>
+      <div className="toy-card p-4">
         <ToyEmoji listing={toy} size="lg" />
-        <h1 className="mt-4 text-2xl font-bold">{toy.name}</h1>
-        <p className="mt-1 text-lg">{owner?.avatar} {owner?.nickname} の おもちゃ</p>
-        <p className="mt-3 inline-block rounded-full bg-amber-100 px-3 py-1">{conditionLabel[toy.condition]}</p>
-        <p className="mt-3 text-lg text-gray-700">{toy.description}</p>
-        <button onClick={toggleFav} className="mt-4 w-full rounded-2xl border-2 border-amber-300 py-3 text-lg">
-          {fav ? "💛 すき（もういちど おすと けす）" : "🤍 すき に いれる"}
+        <h1 className="mt-4 text-2xl font-extrabold">{toy.name}</h1>
+        <p className="mt-2 flex items-center gap-2 text-lg font-bold">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-sun-light text-2xl">{owner?.avatar}</span>
+          {owner?.nickname} の おもちゃ
+        </p>
+        <p className="mt-3">
+          <span className="toy-sticker bg-leaf-light text-sm">
+            {CONDITION_ICON[toy.condition]} {conditionLabel[toy.condition]}
+          </span>
+        </p>
+        {toy.description && <p className="mt-3 rounded-2xl bg-cream p-3 text-base">{toy.description}</p>}
+        <button onClick={toggleFav} aria-pressed={fav} className={`toy-btn mt-4 w-full ${fav ? "toy-btn-yellow" : ""}`}>
+          {fav ? "💛 すき に はいってるよ" : "🤍 すき に いれる"}
         </button>
       </div>
 
       {!choosing ? (
-        <button onClick={() => setChoosing(true)} className="mt-4 w-full rounded-3xl bg-amber-500 py-5 text-2xl font-bold text-white shadow active:scale-95">
-          こうかん したい！
+        <button onClick={() => setChoosing(true)} className="toy-btn toy-btn-lg toy-btn-red mt-5 w-full">
+          🔁 こうかん したい！
         </button>
       ) : (
-        <section className="mt-4 rounded-3xl bg-white p-4">
-          <h2 className="text-xl font-bold">どれと こうかんする？</h2>
+        <section className="toy-card mt-5 p-4">
+          <h2 className="text-xl font-extrabold">どれと こうかんする？</h2>
+          <p className="text-sm text-ink-soft">あげる おもちゃを えらんでね（いくつでも）</p>
           {mine.length === 0 && (
-            <p className="mt-3 text-lg text-gray-600">
-              こうかんに だせる おもちゃが ないよ。<Link href="/child/new/" className="text-amber-700 underline">おもちゃを だす</Link>
+            <p className="mt-3 text-lg">
+              こうかんに だせる おもちゃが ないよ。
+              <Link href="/child/new/" className="font-bold text-ink underline">おもちゃを だす</Link>
             </p>
           )}
           <ul className="mt-3 grid grid-cols-3 gap-2">
@@ -94,11 +107,12 @@ function ToyDetail() {
                 <li key={l.id}>
                   <button
                     onClick={() => setPicked(on ? picked.filter((x) => x !== l.id) : [...picked, l.id])}
-                    className={`w-full rounded-2xl border-4 p-2 ${on ? "border-amber-500 bg-amber-50" : "border-transparent bg-gray-50"}`}
+                    className={`relative flex min-h-24 w-full flex-col items-center justify-center rounded-2xl border-[3px] p-2 ${on ? "border-ink bg-sun" : "border-ink/20 bg-white"}`}
                     aria-pressed={on}
                   >
+                    {on && <span className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-leaf font-extrabold text-ink">✓</span>}
                     <span className="text-4xl">{l.emoji}</span>
-                    <span className="mt-1 block text-xs">{l.name}</span>
+                    <span className="mt-1 block text-xs font-bold">{l.name}</span>
                   </button>
                 </li>
               );
@@ -107,12 +121,9 @@ function ToyDetail() {
           <div className="mt-3">
             <ErrorText error={error} />
           </div>
-          <button
-            disabled={picked.length === 0}
-            onClick={send}
-            className="mt-4 w-full rounded-2xl bg-amber-500 py-4 text-xl font-bold text-white disabled:bg-gray-300"
-          >
-            おうちのひとに おねがいする
+          <button disabled={picked.length === 0} onClick={send} className="toy-btn toy-btn-lg toy-btn-red mt-4 w-full flex-col gap-0 leading-tight">
+            <span className="block">おうちのひとに</span>
+            <span className="block">おねがいする</span>
           </button>
         </section>
       )}

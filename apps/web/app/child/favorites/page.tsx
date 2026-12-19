@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { isRequestable } from "@toy/shared";
 import { useStore } from "@/lib/store";
-import { ChildShell, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
+import { ChildShell, ChildTitle, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
 
+// C-04 すき
 export default function Favorites() {
   const ok = useRequireMode("child");
   const { state, session } = useStore();
@@ -14,18 +15,23 @@ export default function Favorites() {
   const toys = state.listings.filter((l) => ids.includes(l.id) && isRequestable(l, session.familyId));
   return (
     <ChildShell active="/child/favorites/" badge={badge}>
-      <h1 className="text-2xl font-bold">すきな おもちゃ</h1>
-      <ul className="mt-4 grid grid-cols-2 gap-3">
+      <ChildTitle>💛 すきな おもちゃ</ChildTitle>
+      <ul className="mt-4 grid grid-cols-2 gap-4">
         {toys.map((l) => (
           <li key={l.id}>
-            <Link href={`/child/toy/?id=${l.id}`} className="block rounded-3xl bg-white p-3 shadow-sm">
+            <Link href={`/child/toy/?id=${l.id}`} className="toy-card block p-2.5 transition active:translate-y-1">
               <ToyEmoji listing={l} />
-              <p className="mt-2 text-base font-bold">{l.name}</p>
+              <p className="mt-2 text-base font-extrabold">{l.name}</p>
             </Link>
           </li>
         ))}
       </ul>
-      {toys.length === 0 && <p className="mt-10 text-center text-lg text-gray-500">💛 を おすと ここに でるよ</p>}
+      {toys.length === 0 && (
+        <div className="toy-card mt-8 p-6 text-center">
+          <p className="text-5xl" aria-hidden>🤍</p>
+          <p className="mt-2 text-lg font-bold">「すき に いれる」を おすと、ここに でるよ</p>
+        </div>
+      )}
     </ChildShell>
   );
 }

@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { CATEGORIES, isRequestable } from "@toy/shared";
 import { useStore } from "@/lib/store";
-import { ChildShell, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
+import { CATEGORY_ICON } from "@/lib/icons";
+import { ChildShell, ChildTitle, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
 
+// C-01 さがす
 export default function ChildHome() {
   const ok = useRequireMode("child");
   const { state, session } = useStore();
@@ -20,39 +22,53 @@ export default function ChildHome() {
 
   return (
     <ChildShell active="/child/" badge={badge}>
-      <h1 className="text-2xl font-bold">おもちゃを さがそう</h1>
-      <input
-        className="mt-3 w-full rounded-2xl border-2 border-amber-200 bg-white p-3 text-lg"
-        placeholder="なまえで さがす"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
-        {[null, ...CATEGORIES].map((c) => (
-          <button
-            key={c ?? "all"}
-            onClick={() => setCat(c)}
-            className={`shrink-0 rounded-full px-4 py-2 text-base ${cat === c ? "bg-amber-500 font-bold text-white" : "bg-white"}`}
-          >
-            {c ?? "ぜんぶ"}
-          </button>
-        ))}
+      <ChildTitle>おもちゃを さがそう</ChildTitle>
+      <label className="mt-4 flex items-center gap-2 rounded-2xl border-[3px] border-ink bg-white px-3">
+        <span aria-hidden className="text-2xl">🔍</span>
+        <input
+          className="min-h-14 w-full bg-transparent text-lg outline-none"
+          placeholder="なまえで さがす"
+          aria-label="なまえで さがす"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </label>
+      <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-2">
+        {[null, ...CATEGORIES].map((c) => {
+          const on = cat === c;
+          return (
+            <button
+              key={c ?? "all"}
+              onClick={() => setCat(c)}
+              aria-pressed={on}
+              className={`flex min-h-12 shrink-0 items-center gap-1 rounded-full border-[3px] border-ink px-4 text-base font-bold ${on ? "bg-sun shadow-[0_3px_0_var(--color-ink)]" : "bg-white"}`}
+            >
+              <span aria-hidden>{c ? CATEGORY_ICON[c] : "🌈"}</span>
+              {c ?? "ぜんぶ"}
+            </button>
+          );
+        })}
       </div>
-      <ul className="mt-4 grid grid-cols-2 gap-3">
+      <ul className="mt-3 grid grid-cols-2 gap-4">
         {toys.map((l) => {
           const fav = state.favorites[session.childId ?? ""]?.includes(l.id);
           return (
             <li key={l.id}>
-              <Link href={`/child/toy/?id=${l.id}`} className="block rounded-3xl bg-white p-3 shadow-sm active:scale-95">
+              <Link href={`/child/toy/?id=${l.id}`} className="toy-card block p-2.5 transition active:translate-y-1">
                 <ToyEmoji listing={l} />
-                <p className="mt-2 line-clamp-2 text-base font-bold">{l.name}</p>
-                {fav && <p className="text-sm">💛 すき</p>}
+                <p className="mt-2 line-clamp-2 min-h-12 text-base font-extrabold leading-snug">{l.name}</p>
+                {fav && <span className="toy-sticker bg-sun">💛 すき</span>}
               </Link>
             </li>
           );
         })}
       </ul>
-      {toys.length === 0 && <p className="mt-10 text-center text-lg text-gray-500">みつからなかったよ</p>}
+      {toys.length === 0 && (
+        <div className="toy-card mt-8 p-6 text-center">
+          <p className="text-5xl" aria-hidden>🙈</p>
+          <p className="mt-2 text-lg font-bold">みつからなかったよ</p>
+        </div>
+      )}
     </ChildShell>
   );
 }

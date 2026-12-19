@@ -2,8 +2,8 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | v0.1（ドラフト） |
-| 状態 | §11 の確認待ち |
+| 版 | v0.2 |
+| 状態 | §11 の8項目を開発者が承認（D-044、2026-12-19） |
 | 作成日 | 2026-12-19 |
 | 工程 | 11. UI/UX 設計 |
 | 入力 | [03_use-cases.md](./03_use-cases.md)、[04_functional-requirements.md](./04_functional-requirements.md)、[05_non-functional-requirements.md](./05_non-functional-requirements.md)（NFR-US）、[09_exchange-workflow.md](./09_exchange-workflow.md)、[11_api-design.md](./11_api-design.md)（D-042, D-043） |
@@ -12,7 +12,7 @@
 ## この文書の範囲
 
 - 画面の作りの原則、画面の一覧と移り方、主な画面の配置、状態と期限の見せ方、通知メール、アクセシビリティの基準を決めます
-- 色、フォント、イラストなどの見た目の仕上げは、実装の工程（13）で行います
+- 見た目の基本（色・文字・部品の形）は §12 に決め、プロトタイプに反映しました。写真や本番用のイラストの仕上げは、実装の工程（13）で行います
 - ここでの配置は「何を、どの順番で、どれくらいの大きさで置くか」までです
 
 ---
@@ -293,9 +293,11 @@ Phase 0 のプロトタイプは、この設計の骨組みとおおむね同じ
 | 出品 | 1つの画面で全部入力 | 1つの画面に1つの質問 |
 | 期限の表示 | 保護者の詳細だけ | ホームの「やること」にも表示 |
 
+D-044 の8に従い、上の5つはすべてプロトタイプに反映しました（2026-12-19）。
+
 ---
 
-## 11. 確認していただきたいこと
+## 11. 確認していただいたこと（D-044 で承認済み）
 
 | No | 項目 | 提案 | 理由 |
 |---|---|---|---|
@@ -310,6 +312,22 @@ Phase 0 のプロトタイプは、この設計の骨組みとおおむね同じ
 
 ---
 
+## 12. 見た目の決まり（プロトタイプに反映済み）
+
+開発者の希望（明るいポップな配色）に合わせました。既存の作品のキャラクター・ロゴ・模様は使わず、原色に近い明るい色の組み合わせだけを参考にしています。
+
+| 項目 | 決まり |
+|---|---|
+| 色 | 紺 `#1f2a56`（文字と線）、クリーム `#fff8e6`（保護者の背景）、空色 `#5ec8f2`、黄色 `#ffd23f`、赤 `#d92b3a`、緑 `#3fbf6f`、オレンジ `#ff9933`。それぞれに薄い色を用意する |
+| 文字 | 丸ゴシック（M PLUS Rounded 1c、読めないときは端末の丸ゴシック）。子供の画面は太字 |
+| 部品 | 白いカードに太い紺の線と、右下にずらした影。ボタンは押すと沈む |
+| 背景 | 子供モードは空色の水玉、保護者モードはクリームの斜めじま |
+| 色の意味 | 赤＝大事な操作・注意、緑＝承認・受け取り、黄色＝選んでいるもの。色だけで伝えず、文字や絵文字も付ける |
+| 文字のコントラスト | 本文は 4.5:1 以上（WCAG 1.4.3 [S-07]）。白い文字は紺と赤のボタンだけに使い、緑・黄色・空色のボタンは紺の文字にする |
+| 動き | 端末で「動きを減らす」を選んでいるときは、ボタンが沈む動きと長押しの進み具合を、なめらかに動かさず一度に切り替える |
+
+---
+
 ## 出典
 
 - [S-01] W3C：Understanding Success Criterion 2.5.8: Target Size (Minimum)：https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html
@@ -319,3 +337,4 @@ Phase 0 のプロトタイプは、この設計の骨組みとおおむね同じ
 - [S-05] ICO：Age appropriate design code：13. Nudge techniques：https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/13-nudge-techniques/
 - [S-06] ICO：Age appropriate design code：7. Default settings：https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/7-default-settings/
 - [S-07] デジタル庁：ウェブアクセシビリティ導入ガイドブック：https://www.digital.go.jp/resources/introduction-to-web-accessibility-guidebook
+- [S-07] W3C：Understanding Success Criterion 1.4.3: Contrast (Minimum)：https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html
