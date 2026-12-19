@@ -30,6 +30,9 @@ function store(kind: "session" | "local") {
   }
 }
 
+/** 保護者モードの期限が切れたときに出す合図（lib/account.tsx が受け取る） */
+export const PARENT_MODE_EXPIRED = "toy:parent-mode-expired";
+
 export const parentKey = {
   get: () => store("session")?.getItem(PARENT_KEY) ?? null,
   set: (v: string) => store("session")?.setItem(PARENT_KEY, v),
@@ -74,7 +77,11 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   const data = (await res.json().catch(() => null)) as { error?: { code: string; message: string; fields?: Record<string, string> } } | null;
   if (!res.ok) {
     const e = data?.error;
-    if (e?.code === "parent_mode_required") parentKey.clear();
+    if (e?.code === "parent_mode_required" && parentKey.get()) {
+      // 保護者モードの期限が切れた。鍵を消し、ログインの状態を読み直して PIN の画面を出す
+      parentKey.clear();
+      window.dispatchEvent(new Event(PARENT_MODE_EXPIRED));
+    }
     throw new ApiError(res.status, e?.code ?? "unknown", e?.message ?? "うまくいきませんでした。時間をおいてためしてください", e?.fields);
   }
   return data as T;

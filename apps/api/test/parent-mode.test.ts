@@ -82,6 +82,29 @@ describe("パスキーでログインした直後（D-046、D-051）", () => {
     expect(await errorCode(res)).toBe("recent_login_required");
   });
 
+  it("ログインのあとに子供モードへ切り替えていたら、ログインの直後でも PIN が必要（D-054）", async () => {
+    const fam = await newFamily();
+    const fresh = await makeToken(fam.authUserId, { passkeyLoginSecondsAgo: 10 });
+    const enter = await call("/v1/parent-mode", { method: "POST", token: fresh, body: { afterLogin: true } });
+    const { parentModeKey } = (await enter.json()) as { parentModeKey: string };
+    expect((await call("/v1/parent-mode", { method: "DELETE", token: fresh, parentKey: parentModeKey })).status).toBe(204);
+    const again = await call("/v1/parent-mode", { method: "POST", token: fresh, body: { afterLogin: true } });
+    expect(await errorCode(again)).toBe("recent_login_required");
+    expect((await tryPin(fresh, TEST_PIN)).status).toBe(200);
+  });
+
+  it("子供モードへ切り替えたあとに、パスキーでログインし直せば PIN なしで入れる", async () => {
+    const fam = await newFamily();
+    const key = await enterParentMode(fam);
+    expect((await call("/v1/parent-mode", { method: "DELETE", token: fam.token, parentKey: key })).status).toBe(204);
+    await (await admin()).query("update app.guardians set parent_mode_left_at = now() - interval '1 minute' where id = $1", [
+      fam.guardianId,
+    ]);
+    const fresh = await makeToken(fam.authUserId, { passkeyLoginSecondsAgo: 10 });
+    const res = await call("/v1/parent-mode", { method: "POST", token: fresh, body: { afterLogin: true } });
+    expect(res.status).toBe(200);
+  });
+
   it("トークンにログインの方法と時刻（amr）がなければ PIN が必要", async () => {
     const fam = await newFamily();
     const res = await call("/v1/parent-mode", { method: "POST", token: fam.token, body: { afterLogin: true } });

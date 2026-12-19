@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, ApiError, childMode, parentKey, type Me } from "./api";
+import { api, ApiError, childMode, PARENT_MODE_EXPIRED, parentKey, type Me } from "./api";
 import { isConfigured } from "./config";
 import { supabase } from "./supabase";
 
@@ -29,7 +29,7 @@ const Ctx = createContext<Account | null>(null);
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: "loading" });
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (): Promise<void> => {
     if (!isConfigured) return setState({ status: "signedOut" });
     const { data } = await supabase().auth.getSession();
     if (!data.session) return setState({ status: "signedOut" });
@@ -37,6 +37,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setState({ status: "ready", me: await api<Me>("/v1/me") });
     } catch (e) {
       if (e instanceof ApiError && e.code === "not_registered") return setState({ status: "registering" });
+      if (e instanceof ApiError && e.code === "child_invalid") {
+        // 選んでいた子供が、別の端末で削除された。選び直してもらう
+        childMode.clear();
+        return reload();
+      }
       if (e instanceof ApiError && e.status === 401) {
         await supabase().auth.signOut();
         return setState({ status: "signedOut" });
@@ -51,7 +56,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const { data } = supabase().auth.onAuthStateChange((event) => {
       if (event === "SIGNED_IN" || event === "SIGNED_OUT") void reload();
     });
-    return () => data.subscription.unsubscribe();
+    const onExpired = () => void reload();
+    window.addEventListener(PARENT_MODE_EXPIRED, onExpired);
+    return () => {
+      data.subscription.unsubscribe();
+      window.removeEventListener(PARENT_MODE_EXPIRED, onExpired);
+    };
   }, [reload]);
 
   const value = useMemo<Account>(
