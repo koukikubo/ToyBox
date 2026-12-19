@@ -13,6 +13,8 @@
       "id": "00000000000000000000000000000000"
     }
   ],
+  // 写真の置き場（11 §7）。検証環境・本番のバケットを作ったら、その名前に置き換える
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "toy-images" }],
   "vars": {
     // 検証環境・本番の Supabase のプロジェクトに置き換える
     "AUTH_ISSUER": "https://example.supabase.co/auth/v1",
@@ -20,7 +22,9 @@
     "SUPABASE_URL": "https://example.supabase.co",
     // 利用規約を公開したら、その版に置き換える
     "TERMS_VERSION": "draft",
-    "ALLOWED_ORIGIN": "http://localhost:3000"
+    "ALLOWED_ORIGIN": "http://localhost:3000",
+    // 写真を配信する URL（img.<domain>）。検証環境・本番で置き換える
+    "IMAGE_BASE_URL": "http://localhost:8787/images"
   }
   // PARENT_MODE_SECRET と SUPABASE_SECRET_KEY は秘密の設定（wrangler secret put）だけに置く。ここには書かない
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ageAt,
+  ageBand,
   applyExchangeAction,
   createExchangeRequest,
   createListingRequest,
@@ -59,6 +60,24 @@ describe("年齢（BR-02）", () => {
     expect(isEligibleAge("2015-01", now)).toBe(true); // 11歳
     expect(isEligibleAge("2014-12", now)).toBe(false); // ちょうど12歳
     expect(ageAt("2019-05", now)).toBe(7);
+  });
+});
+
+describe("年齢帯（NFR-PR-07、D-048）", () => {
+  const now = new Date(2026, 11, 19); // 2026年12月
+  it.each([
+    ["2024-12", "2-5"], // ちょうど2歳
+    ["2021-01", "2-5"], // 5歳
+    ["2020-12", "6-8"], // ちょうど6歳
+    ["2018-01", "6-8"], // 8歳
+    ["2017-12", "9-11"], // ちょうど9歳
+    ["2015-01", "9-11"], // 11歳
+  ] as const)("%s 生まれは %s", (birthMonth, band) => {
+    expect(ageBand(birthMonth, now)).toBe(band);
+  });
+
+  it.each([["2025-01"], ["2014-12"], [null]] as const)("%s は年齢帯を出さない（2歳未満、12歳、生年月なし）", (birthMonth) => {
+    expect(ageBand(birthMonth, now)).toBeNull();
   });
 });
 

@@ -74,6 +74,9 @@ export const conditionLabel: Record<ToyCondition, string> = {
 
 export const CATEGORIES = ["のりもの", "ぬいぐるみ", "ブロック", "ゲーム・パズル", "おままごと", "そのほか"] as const;
 
+/** 年齢帯の表示（D-048） */
+export const ageBandLabel = { "2-5": "2〜5さい", "6-8": "6〜8さい", "9-11": "9〜11さい" } as const;
+
 /** 出品時の確認項目（FR-021, FR-022, Q-178） */
 export const LISTING_CHECKLIST = [
   "写真に子供の顔・名札・制服・住所が写っていない",

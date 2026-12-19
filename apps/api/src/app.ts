@@ -8,6 +8,22 @@ import { ApiError, errors } from "./errors";
 import { hashPin, issueParentKey, readParentKey, verifyPin } from "./parent-key";
 import { addMinutes, pinSchema, readJson, type AppEnv, type Ctx, type RouteSpec, type Session } from "./context";
 import { createHousehold, startSignup } from "./signup";
+import {
+  addFavorite,
+  approveListing,
+  createListing,
+  getListing,
+  listCategories,
+  listFavorites,
+  listMyListings,
+  listProhibitedItems,
+  rejectListing,
+  removeFavorite,
+  searchListings,
+  updateListing,
+  uploadImage,
+  withdrawListing,
+} from "./listings";
 
 export type { RouteSpec, Who } from "./context";
 
@@ -34,6 +50,21 @@ export const ROUTES: RouteSpec[] = [
   { method: "POST", path: "/v1/parent-mode", who: "either", handler: enterParentMode },
   { method: "DELETE", path: "/v1/parent-mode", who: "parent", handler: leaveParentMode },
   { method: "GET", path: "/v1/children", who: "either", handler: listChildren },
+  // 出品と探す（11 §5.3）
+  { method: "GET", path: "/v1/categories", who: "either", handler: listCategories },
+  { method: "GET", path: "/v1/prohibited-items", who: "either", handler: listProhibitedItems },
+  { method: "GET", path: "/v1/listings", who: "either", handler: searchListings },
+  { method: "GET", path: "/v1/listings/:id", who: "either", handler: getListing },
+  { method: "POST", path: "/v1/images", who: "child", handler: uploadImage },
+  { method: "POST", path: "/v1/listings", who: "child", handler: createListing },
+  { method: "GET", path: "/v1/my/listings", who: "either", handler: listMyListings },
+  { method: "POST", path: "/v1/listings/:id/approve", who: "parent", handler: approveListing },
+  { method: "POST", path: "/v1/listings/:id/reject", who: "parent", handler: rejectListing },
+  { method: "PATCH", path: "/v1/listings/:id", who: "parent", handler: updateListing },
+  { method: "POST", path: "/v1/listings/:id/withdraw", who: "parent", handler: withdrawListing },
+  { method: "GET", path: "/v1/favorites", who: "child", handler: listFavorites },
+  { method: "PUT", path: "/v1/favorites/:listingId", who: "child", handler: addFavorite },
+  { method: "DELETE", path: "/v1/favorites/:listingId", who: "child", handler: removeFavorite },
 ];
 
 export function createApp(routes: RouteSpec[] = ROUTES) {

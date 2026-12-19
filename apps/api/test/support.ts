@@ -94,9 +94,13 @@ export async function call(path: string, opts: CallOptions = {}): Promise<Respon
   if (opts.token) headers.set("Authorization", `Bearer ${opts.token}`);
   if (opts.parentKey) headers.set("X-Parent-Mode", opts.parentKey);
   if (opts.childId) headers.set("X-Child-Id", opts.childId);
-  let body: string | undefined;
+  let body: string | Uint8Array | undefined;
   const method = opts.method ?? "GET";
-  if (opts.body !== undefined && method !== "GET" && method !== "HEAD") {
+  if (opts.body instanceof Uint8Array) {
+    // 写真の送信（POST /v1/images）
+    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/octet-stream");
+    body = opts.body;
+  } else if (opts.body !== undefined && method !== "GET" && method !== "HEAD") {
     headers.set("Content-Type", "application/json");
     body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
   }

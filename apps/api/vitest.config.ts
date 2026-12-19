@@ -61,6 +61,7 @@ export default defineConfig({
             SUPABASE_URL: "https://supabase.test",
             SUPABASE_SECRET_KEY: "test-only-secret-key",
             TERMS_VERSION: "2027-01",
+            IMAGE_BASE_URL: "https://img.test",
             // テストだけで使う：トークンを作るための秘密鍵
             TEST_PRIVATE_JWK: JSON.stringify(privateJwk),
           },

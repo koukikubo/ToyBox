@@ -33,6 +33,21 @@ export function isEligibleAge(birthMonth: string, today: Date): boolean {
   return age >= MIN_AGE && age < MAX_AGE_EXCLUSIVE;
 }
 
+/**
+ * 他の家庭に見せる年齢帯（NFR-PR-07、D-048）。生年月そのものは見せない。
+ * 2歳未満・12歳以上・生年月がない（退会後に消したなど）ときは null
+ */
+export type AgeBand = "2-5" | "6-8" | "9-11";
+
+export function ageBand(birthMonth: string | null, today: Date): AgeBand | null {
+  if (!birthMonth) return null;
+  const age = ageAt(birthMonth, today);
+  if (age >= 2 && age <= 5) return "2-5";
+  if (age >= 6 && age <= 8) return "6-8";
+  if (age >= 9 && age <= 11) return "9-11";
+  return null;
+}
+
 // ---------- 交換のルールの値（D-040, 09_exchange-workflow.md §8） ----------
 
 const DAY_MS = 24 * 60 * 60 * 1000;
