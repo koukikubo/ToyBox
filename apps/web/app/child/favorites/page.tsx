@@ -27,7 +27,7 @@ export default function Favorites() {
         ))}
       </ul>
       {toys.length === 0 && (
-        <div className="toy-card mt-8 p-6 text-center">
+        <div className="mt-8 rounded-3xl border-[3px] border-dashed border-line bg-white/70 p-6 text-center">
           <p className="text-5xl" aria-hidden>🤍</p>
           <p className="mt-2 text-lg font-bold">「すき に いれる」を おすと、ここに でるよ</p>
         </div>

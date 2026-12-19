@@ -31,6 +31,8 @@ const ACTION_LABEL: Partial<Record<ExchangeAction, string>> = {
 };
 
 const CONFIRM_ACTIONS: ExchangeAction[] = ["cancel", "call_off", "report_no_show", "own_parent_reject", "partner_parent_reject"];
+/** 成立のあと、うまくいかなかったときの操作（下にまとめて小さく出す） */
+const TROUBLE_ACTIONS: ExchangeAction[] = ["call_off", "report_no_show", "cancel"];
 
 function Detail() {
   const ok = useRequireMode("parent");
@@ -85,9 +87,9 @@ function Detail() {
   const ToyList = ({ ids }: { ids: string[] }) => (
     <ul className="mt-2 space-y-2">
       {ids.map((lid) => (
-        <li key={lid} className="flex items-center gap-2">
+        <li key={lid} className="flex items-center gap-3">
           <ToyEmoji listing={listing(lid)} size="sm" />
-          <span className="text-sm font-extrabold">{listing(lid).name}</span>
+          <span className="font-extrabold leading-snug">{listing(lid).name}</span>
         </li>
       ))}
     </ul>
@@ -98,41 +100,57 @@ function Detail() {
       <DemoBar />
       <main className="px-4 pb-10 pt-4">
         <Link href="/parent/" className="toy-btn text-sm">← ホーム</Link>
-        <h1 className="mt-4 text-2xl font-extrabold">交換の詳細</h1>
-        <p className="mt-2"><span className="toy-sticker bg-sun text-sm">{exchangeStatusLabel[ex.status]}</span></p>
-        {ex.endReason && <p className="mt-2 text-sm font-bold text-ink-soft">{endReasonLabel[ex.endReason]}</p>}
-        {deadline && (
-          <p className="mt-2 rounded-xl bg-white/80 p-2 text-sm font-bold">⏰ 
-            {deadline.kind === "auto_complete"
-              ? `${fmt(deadline.at)} に自動で完了します（受け取っていない場合は「相手が来なかった」を押してください）`
-              : `期限：${fmt(deadline.at)}（過ぎると、この交換は終了します）`}
-          </p>
-        )}
+        <section className="toy-card mt-4 p-4">
+          <h1 className="text-xl font-extrabold">交換の詳細</h1>
+          <p className="mt-2"><span className="toy-sticker bg-sun text-sm">{exchangeStatusLabel[ex.status]}</span></p>
+          {ex.endReason && <p className="mt-2 text-sm font-bold text-ink-soft">{endReasonLabel[ex.endReason]}</p>}
+          {deadline && (
+            <p className="mt-3 rounded-2xl border-2 border-sun-deep bg-sun-light p-3 text-sm font-bold">
+              <span className="block text-base font-extrabold">⏰ {fmt(deadline.at)}{deadline.kind === "auto_complete" ? " に自動で完了" : " まで"}</span>
+              {deadline.kind === "auto_complete"
+                ? "受け取っていない場合は「相手が来なかった」を押してください"
+                : "過ぎると、この交換は終了します"}
+            </p>
+          )}
+        </section>
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <section className="toy-card bg-cherry-light p-3">
-            <p className="text-xs font-extrabold">出す（{child(mineIsRequester ? ex.requesterChildId : ex.partnerChildId)?.nickname}）</p>
-            <ToyList ids={myGive} />
-          </section>
-          <section className="toy-card bg-leaf-light p-3">
-            <p className="text-xs font-extrabold">もらう（{child(mineIsRequester ? ex.partnerChildId : ex.requesterChildId)?.nickname}さん）</p>
-            <ToyList ids={myGet} />
-          </section>
-        </div>
+        {/* 子供の画面（とどいた）と同じく、「出す」を上、「もらう」を下にする */}
+        <section className="mt-4 rounded-3xl border-[3px] border-ink bg-cherry-light p-3">
+          <p className="text-xs font-extrabold">出す（{child(mineIsRequester ? ex.requesterChildId : ex.partnerChildId)?.nickname}）</p>
+          <ToyList ids={myGive} />
+        </section>
+        <p className="my-1 text-center text-xl font-extrabold" aria-hidden>⇅</p>
+        <section className="rounded-3xl border-[3px] border-ink bg-leaf-light p-3">
+          <p className="text-xs font-extrabold">もらう（{child(mineIsRequester ? ex.partnerChildId : ex.requesterChildId)?.nickname}さん）</p>
+          <ToyList ids={myGet} />
+        </section>
 
         <div className="mt-4">
           <ErrorText error={error} />
         </div>
         <div className="mt-5 grid gap-3">
-          {actions.map((a) => (
+          {/* 主な操作を大きく、うまくいかなかったときの操作は下にまとめて小さくする */}
+          {actions.filter((a) => !TROUBLE_ACTIONS.includes(a)).map((a) => (
             <button
               key={a}
               onClick={() => act(a)}
-              className={`toy-btn ${a.endsWith("approve") || a === "confirm_receipt" ? "toy-btn-green" : ""}`}
+              className={`toy-btn ${a.endsWith("approve") || a === "confirm_receipt" ? "toy-btn-green toy-btn-lg" : ""}`}
             >
               {ACTION_LABEL[a]}
             </button>
           ))}
+          {actions.some((a) => TROUBLE_ACTIONS.includes(a)) && (
+            <div className="mt-2 rounded-3xl border-[3px] border-dashed border-line bg-white/70 p-3">
+              <p className="text-xs font-extrabold text-ink-soft">うまくいかなかったとき</p>
+              <div className="mt-2 grid gap-2">
+                {actions.filter((a) => TROUBLE_ACTIONS.includes(a)).map((a) => (
+                  <button key={a} onClick={() => act(a)} className="toy-btn text-sm">
+                    {ACTION_LABEL[a]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {ex.status === "pending_partner_child" && <p className="text-sm font-bold text-ink-soft">相手のお子さんの返事を待っています。</p>}
           {ex.status === "established" && ex.receiptConfirmedBy.length === 1 && (
             <p className="text-sm font-bold text-ink-soft">

@@ -30,7 +30,7 @@ export default function Mine() {
           <li key={l.id} className="toy-card p-2.5">
             <ToyEmoji listing={l} />
             <p className="mt-2 font-extrabold">{l.name}</p>
-            <span className={`toy-sticker mt-1 ${STATUS_COLOR[l.status] ?? "bg-white"}`}>{listingStatusChildLabel[l.status]}</span>
+            <span className={`toy-sticker mt-2 block transform-none rounded-xl text-center ${STATUS_COLOR[l.status] ?? "bg-white"}`}>{listingStatusChildLabel[l.status]}</span>
           </li>
         ))}
       </ul>

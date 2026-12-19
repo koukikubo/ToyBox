@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { applyExchangeAction, exchangeStatusChildLabel, isActive, type Exchange } from "@toy/shared";
 import { useStore } from "@/lib/store";
-import { ChildShell, ChildTitle, ErrorText, useInboxCount, useRequireMode } from "@/components/ui";
+import { ChildShell, ChildTitle, EmptyNote, ErrorText, useInboxCount, useRequireMode } from "@/components/ui";
 
 function Toys({ ids }: { ids: string[] }) {
   const { state } = useStore();
@@ -90,7 +90,7 @@ export default function Inbox() {
           <Incoming key={e.id} ex={e} onAnswered={setNotice} />
         ))}
       </ul>
-      {incoming.length === 0 && !notice && <p className="mt-4 text-lg font-bold text-ink-soft">いまは ないよ</p>}
+      {incoming.length === 0 && !notice && <div className="mt-4"><EmptyNote big>いまは ないよ 📭</EmptyNote></div>}
 
       <h2 className="mt-8 text-xl font-extrabold">こうかんの ようす</h2>
       <ul className="mt-3 space-y-3">
@@ -100,7 +100,7 @@ export default function Inbox() {
             <p className="mt-2 text-lg font-bold">{exchangeStatusChildLabel[e.status]}</p>
           </li>
         ))}
-        {others.length === 0 && <p className="text-base text-ink-soft">まだ ないよ</p>}
+        {others.length === 0 && <EmptyNote big>まだ ないよ</EmptyNote>}
       </ul>
     </ChildShell>
   );

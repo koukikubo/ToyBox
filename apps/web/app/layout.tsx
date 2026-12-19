@@ -32,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ja" className={rounded.variable}>
       <body>
         <StoreProvider>
-          <div className="mx-auto min-h-dvh max-w-md">
+          <div className="app-column mx-auto min-h-dvh max-w-md">
             {/* ゲストの画面では「見本」であることを常に見せる（D-042, UX-09） */}
             <p role="note" className="flex items-center justify-center gap-2 border-b-[3px] border-ink bg-sun px-3 py-1.5 text-center text-xs font-bold">
               <span className="toy-sticker bg-white">みほん</span>

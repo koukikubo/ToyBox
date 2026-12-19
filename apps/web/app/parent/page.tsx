@@ -17,7 +17,7 @@ import {
   type Exchange,
 } from "@toy/shared";
 import { useStore } from "@/lib/store";
-import { DemoBar, ErrorText, Logo, ToyEmoji, useRequireMode } from "@/components/ui";
+import { DemoBar, EmptyNote, ErrorText, Logo, ToyEmoji, useRequireMode } from "@/components/ui";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 「期限が近い」とする残り時間（12 §6） */
@@ -48,14 +48,18 @@ function Deadline({ ex, now }: { ex: Exchange; now: Date }) {
   );
 }
 
-function ExchangeRow({ ex, now }: { ex: Exchange; now: Date }) {
+/** 交換の1行。tag は上の見出し、actions はカードの中の下に置くボタン */
+function ExchangeRow({ ex, now, tag, actions }: { ex: Exchange; now: Date; tag?: React.ReactNode; actions?: React.ReactNode }) {
   const { state, session } = useStore();
   const name = (id: string) => state.children.find((c) => c.id === id)?.nickname;
   const emojis = (ids: string[]) => ids.map((id) => state.listings.find((l) => l.id === id)?.emoji).join("");
   const iAmRequester = ex.requesterFamilyId === session.familyId;
   const [mine, theirs] = iAmRequester ? [ex.giveListingIds, ex.getListingIds] : [ex.getListingIds, ex.giveListingIds];
   return (
-    <Link href={`/parent/exchange/?id=${ex.id}`} className="toy-card block p-4 transition active:translate-y-1">
+    <div className="toy-card overflow-hidden">
+      {/* ボタンをリンクの中に入れないよう、リンクはカードの上の部分だけにする */}
+      <Link href={`/parent/exchange/?id=${ex.id}`} className="block p-4 transition hover:bg-sky-light/40 active:bg-sky-light">
+      {tag && <div className="mb-2">{tag}</div>}
       <p className="text-sm font-bold text-ink-soft">
         {iAmRequester ? `${name(ex.requesterChildId)} ⇄ ${name(ex.partnerChildId)}さん` : `${name(ex.partnerChildId)} ⇄ ${name(ex.requesterChildId)}さん`}
       </p>
@@ -64,7 +68,10 @@ function ExchangeRow({ ex, now }: { ex: Exchange; now: Date }) {
       </p>
       <p className="mt-1 font-extrabold">{exchangeStatusLabel[ex.status]}</p>
       <Deadline ex={ex} now={now} />
-    </Link>
+      <p className="mt-2 text-right text-xs font-extrabold text-ink-soft">くわしく見る ›</p>
+      </Link>
+      {actions && <div className="grid grid-cols-2 gap-3 border-t-2 border-dashed border-ink/25 px-4 py-3">{actions}</div>}
+    </div>
   );
 }
 
@@ -150,28 +157,34 @@ export default function ParentHome() {
               </li>
             ))}
             {needsMe.map((e) => (
-              <li key={e.id} className="space-y-2">
-                <span className="toy-sticker bg-sun">
-                  {e.status === "pending_own_parent" ? "お子さんの交換の申し込み" : "届いた申し込み（お子さんは「いいよ」）"}
-                </span>
-                <ExchangeRow ex={e} now={now} />
-                <div className="grid grid-cols-2 gap-3">
-                  <button className="toy-btn" onClick={() => quick(e, false)}>
-                    {e.status === "pending_own_parent" ? "却下" : "拒否"}
-                  </button>
-                  <button className="toy-btn toy-btn-green" onClick={() => quick(e, true)}>
-                    {e.status === "pending_own_parent" ? "承認して送る" : "承認して成立"}
-                  </button>
-                </div>
+              <li key={e.id}>
+                <ExchangeRow
+                  ex={e}
+                  now={now}
+                  tag={
+                    <span className="toy-sticker bg-sun">
+                      {e.status === "pending_own_parent" ? "お子さんの交換の申し込み" : "届いた申し込み（お子さんは「いいよ」）"}
+                    </span>
+                  }
+                  actions={
+                    <>
+                      <button className="toy-btn" onClick={() => quick(e, false)}>
+                        {e.status === "pending_own_parent" ? "却下" : "拒否"}
+                      </button>
+                      <button className="toy-btn toy-btn-green" onClick={() => quick(e, true)}>
+                        {e.status === "pending_own_parent" ? "承認して送る" : "承認して成立"}
+                      </button>
+                    </>
+                  }
+                />
               </li>
             ))}
             {soon.map((e) => (
-              <li key={e.id} className="space-y-2">
-                <span className="toy-sticker bg-cherry text-white">期限が近い</span>
-                <ExchangeRow ex={e} now={now} />
+              <li key={e.id}>
+                <ExchangeRow ex={e} now={now} tag={<span className="toy-sticker bg-cherry text-white">期限が近い</span>} />
               </li>
             ))}
-            {todo === 0 && <p className="toy-card p-4 text-center font-bold text-ink-soft">いまは ありません 🎉</p>}
+            {todo === 0 && <EmptyNote>いまは ありません 🎉</EmptyNote>}
           </ul>
         </Section>
 
@@ -182,7 +195,7 @@ export default function ParentHome() {
                 <ExchangeRow ex={e} now={now} />
               </li>
             ))}
-            {active.length === 0 && <p className="text-sm font-bold text-ink-soft">ありません</p>}
+            {active.length === 0 && <EmptyNote>進行中の交換はありません</EmptyNote>}
           </ul>
         </Section>
 
@@ -213,7 +226,7 @@ export default function ParentHome() {
               <li key={l.id} className="toy-card flex items-center gap-3 p-3">
                 <ToyEmoji listing={l} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-extrabold">{l.name}</p>
+                  <p className="line-clamp-2 font-extrabold leading-snug">{l.name}</p>
                   <p className="text-xs font-bold text-ink-soft">{listingStatusLabel[l.status]}</p>
                 </div>
                 {l.status === "published" && (
@@ -239,7 +252,7 @@ export default function ParentHome() {
         )}
 
         {/* 広告枠の場所（D-030, D-044：保護者モードのホームの下だけ。MVP では配信しない） */}
-        <div className="mt-10 rounded-2xl border-[3px] border-dashed border-ink/40 bg-white/70 p-5 text-center text-xs font-bold text-ink-soft">
+        <div className="mt-10 rounded-2xl border-[3px] border-dashed border-line bg-white/70 p-5 text-center text-xs font-bold text-ink-soft">
           <span className="toy-sticker mb-1 bg-white">広告</span>
           <p>子供向けのコンテンツの広告枠（利用者が増えてから配信）</p>
         </div>

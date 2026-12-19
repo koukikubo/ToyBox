@@ -59,6 +59,15 @@ export function ToyEmoji({ listing, size = "md" }: { listing: Pick<Listing, "emo
   );
 }
 
+/** 「ありません」の表示。中身のあるカードより目立たないよう、点線の枠にする */
+export function EmptyNote({ children, big = false }: { children: ReactNode; big?: boolean }) {
+  return (
+    <p className={`rounded-3xl border-[3px] border-dashed border-line bg-white/70 text-center font-bold text-ink-soft ${big ? "p-6 text-lg" : "p-4 text-sm"}`}>
+      {children}
+    </p>
+  );
+}
+
 export function ErrorText({ error }: { error: string | null }) {
   if (!error) return null;
   return (
