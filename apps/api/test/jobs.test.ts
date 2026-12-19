@@ -1,16 +1,12 @@
 import { env } from "cloudflare:workers";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Email, EmailResult } from "../src/email";
 import {
   ANONYMIZED_CHILD,
   ANONYMIZED_HOUSEHOLD,
-  EMAIL_MAX_ATTEMPTS,
-  nextQuotaReset,
   notifyDeadlinesSoon,
   runDaily,
   runDeadlines,
-  runNotifications,
   type JobDeps,
 } from "../src/jobs";
 import { admin, call, enterParentMode, fixtures, newFamily, testEnv, type TestFamily } from "./support";
@@ -33,16 +29,9 @@ afterAll(async () => {
 const DAY = 24 * 60 * 60 * 1000;
 const owner = (f: TestFamily) => ({ householdId: f.householdId, childId: f.childId });
 
-function fakeDeps(opts: { email?: (e: Email) => EmailResult | Promise<EmailResult>; deleteAuthUser?: JobDeps["deleteAuthUser"] } = {}) {
-  const sent: Email[] = [];
+function fakeDeps(opts: { deleteAuthUser?: JobDeps["deleteAuthUser"] } = {}) {
   const deletedUsers: string[] = [];
   const deps: JobDeps = {
-    email: {
-      async send(e) {
-        sent.push(e);
-        return opts.email ? opts.email(e) : "sent";
-      },
-    },
     deleteAuthUser:
       opts.deleteAuthUser ??
       (async (id) => {
@@ -50,9 +39,8 @@ function fakeDeps(opts: { email?: (e: Email) => EmailResult | Promise<EmailResul
         return "deleted";
       }),
     images: testEnv.IMAGES,
-    appOrigin: "https://app.test",
   };
-  return { deps, sent, deletedUsers };
+  return { deps, deletedUsers };
 }
 
 /** a が b のおもちゃを申請し、指定の段階まで進めた交換 */
@@ -221,112 +209,6 @@ describe("期限（E-14、09 §2.4）", () => {
 
 // ---------------------------------------------------------------
 
-describe("通知メールの送信（T-06）", () => {
-  async function pendingFor(f: TestFamily, template = "exchange_ended") {
-    const r = await (await admin()).query<{ id: string }>(
-      `insert into app.notification_outbox (guardian_id, template, payload, next_attempt_at)
-       select id, $2, $3::jsonb, now() - interval '1 minute' from app.guardians where household_id = $1 returning id`,
-      [f.householdId, template, JSON.stringify({ exchangeId: crypto.randomUUID(), reason: "expired" })],
-    );
-    return r.rows[0].id;
-  }
-  async function outbox(id: string) {
-    return (await (await admin()).query<{ status: string; attempts: number; next_attempt_at: Date }>(
-      "select status, attempts, next_attempt_at from app.notification_outbox where id = $1",
-      [id],
-    )).rows[0];
-  }
-  async function drain(deps: JobDeps) {
-    for (let i = 0; i < 50; i++) {
-      const r = await runNotifications(db, deps, new Date(), 50);
-      if (r.sent + r.retry + r.failed === 0) return;
-    }
-  }
-
-  it("送信待ちを送り、送信済みにする。件名とアプリへのリンクが入り、本文に交換の内容は入れない", async () => {
-    const f = await newFamily();
-    await (await admin()).query("update app.guardians set email = $2 where household_id = $1", [f.householdId, `p${f.householdId.slice(0, 8)}@example.com`]);
-    const id = await pendingFor(f);
-    const { deps, sent } = fakeDeps();
-    await drain(deps);
-    expect((await outbox(id)).status).toBe("sent");
-    const mail = sent.find((m) => m.to === `p${f.householdId.slice(0, 8)}@example.com`)!;
-    expect(mail.subject).toBe("【Toy or Toy】交換が終わりました");
-    expect(mail.text).toContain("https://app.test/parent/exchange/?id=");
-  });
-
-  it("一時的に送れなければ、間隔を空けて送り直し、10回であきらめる", async () => {
-    const f = await newFamily();
-    await (await admin()).query("update app.guardians set email = $2 where household_id = $1", [f.householdId, `r${f.householdId.slice(0, 8)}@example.com`]);
-    const id = await pendingFor(f);
-    const { deps } = fakeDeps({ email: (e) => (e.to.startsWith("r") ? "retry" : "sent") });
-    await runNotifications(db, deps, new Date(), 500);
-    const first = await outbox(id);
-    expect(first).toMatchObject({ status: "pending", attempts: 1 });
-    expect(first.next_attempt_at.getTime()).toBeGreaterThan(Date.now() + 4 * 60_000);
-
-    await (await admin()).query("update app.notification_outbox set attempts = $2, next_attempt_at = now() - interval '1 minute' where id = $1", [
-      id,
-      EMAIL_MAX_ATTEMPTS - 1,
-    ]);
-    await runNotifications(db, deps, new Date(), 500);
-    expect(await outbox(id)).toMatchObject({ status: "failed", attempts: EMAIL_MAX_ATTEMPTS });
-  });
-
-  it("宛先のない保護者（退会後）の通知は、送らずに終わりにする", async () => {
-    const f = await newFamily();
-    const id = await pendingFor(f);
-    const { deps, sent } = fakeDeps();
-    await drain(deps);
-    expect((await outbox(id)).status).toBe("failed");
-    expect(sent.every((m) => m.to)).toBe(true);
-  });
-
-  it("2つ同時に動いても、同じメールを2回送らない", async () => {
-    const f = await newFamily();
-    const address = `d${f.householdId.slice(0, 8)}@example.com`;
-    await (await admin()).query("update app.guardians set email = $2 where household_id = $1", [f.householdId, address]);
-    await pendingFor(f);
-    const { deps, sent } = fakeDeps();
-    const other = new pg.Client({ connectionString: (env as unknown as { HYPERDRIVE: Hyperdrive }).HYPERDRIVE.connectionString });
-    await other.connect();
-    try {
-      await Promise.all([runNotifications(db, deps, new Date(), 500), runNotifications(other, deps, new Date(), 500)]);
-    } finally {
-      other.on("error", () => {});
-      await other.end();
-    }
-    expect(sent.filter((m) => m.to === address)).toHaveLength(1);
-  });
-
-  it("送信サービスの1日の上限に達したら、回数に数えず、上限が戻る時刻まで待たせる", async () => {
-    const f = await newFamily();
-    await (await admin()).query("update app.guardians set email = $2 where household_id = $1", [f.householdId, `q${f.householdId.slice(0, 8)}@example.com`]);
-    const id = await pendingFor(f);
-    const { deps } = fakeDeps({ email: () => "quota" });
-    const now = new Date();
-    await runNotifications(db, deps, now, 500);
-    const row = await outbox(id);
-    expect(row).toMatchObject({ status: "pending", attempts: 0 });
-    expect(row.next_attempt_at.toISOString()).toBe(nextQuotaReset(now).toISOString());
-    // 他のテストのものも、この回では送らずに待たせたので、元に戻しておく
-    await (await admin()).query(
-      "update app.notification_outbox set next_attempt_at = now() where status = 'pending' and next_attempt_at = $1",
-      [nextQuotaReset(now)],
-    );
-  });
-
-  it("送信サービスの設定がないときは、送らずに待たせる", async () => {
-    const f = await newFamily();
-    const id = await pendingFor(f);
-    const { deps } = fakeDeps();
-    await runNotifications(db, { ...deps, email: null }, new Date(), 500);
-    expect(await outbox(id)).toMatchObject({ status: "pending", attempts: 0 });
-  });
-});
-
-// ---------------------------------------------------------------
-
 describe("1日1回の削除（10 §8.1、08 §5、D-047、D-048）", () => {
   it("期限の切れた登録は、Supabase Auth の利用者と一緒に消す。消せなければ次の日に回す", async () => {
     const f = await fixtures();
@@ -424,12 +306,12 @@ describe("1日1回の削除（10 §8.1、08 §5、D-047、D-048）", () => {
     expect(n.rows[0].n).toBe(1);
   });
 
-  it("送信済みの通知は30日後に、対応の終わった通報の証拠は30日後に消す", async () => {
+  it("通知は（読んだかどうかによらず）30日後に、対応の終わった通報の証拠は30日後に消す", async () => {
     const fam = await newFamily();
     const db0 = await admin();
     const old = await db0.query<{ id: string }>(
-      `insert into app.notification_outbox (guardian_id, template, status, sent_at, created_at)
-       select id, 'exchange_ended', 'sent', now() - interval '31 days', now() - interval '31 days' from app.guardians where household_id = $1
+      `insert into app.notification_outbox (guardian_id, template, created_at)
+       select id, 'exchange_ended', now() - interval '31 days' from app.guardians where household_id = $1
        returning id`,
       [fam.householdId],
     );

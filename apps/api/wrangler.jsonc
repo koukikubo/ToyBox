@@ -14,8 +14,8 @@
     }
   ],
   // 定期実行（11 §5.6、src/jobs.ts の CRONS と同じ値）。無料プランは1アカウントに5つまで
-  //   5分ごと：通知メール、15分ごと：期限、毎日 3:17（日本時間）：削除・匿名化
-  "triggers": { "crons": ["*/5 * * * *", "*/15 * * * *", "17 18 * * *"] },
+  //   15分ごと：期限、毎日 3:17（日本時間）：削除・匿名化
+  "triggers": { "crons": ["*/15 * * * *", "17 18 * * *"] },
   // 写真の置き場（11 §7）。検証環境・本番のバケットを作ったら、その名前に置き換える
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "toy-images" }],
   "vars": {
@@ -25,11 +25,8 @@
     "SUPABASE_URL": "https://example.supabase.co",
     // 利用規約を公開したら、その版に置き換える
     "TERMS_VERSION": "draft",
-    "ALLOWED_ORIGIN": "http://localhost:3000",
-    // 写真を配信する URL（img.<domain>）。検証環境・本番で置き換える
-    "IMAGE_BASE_URL": "http://localhost:8787/images",
-    // 通知メールの送信元。Resend で確認したドメインのアドレスに置き換える（D-050）
-    "EMAIL_FROM": "Toy or Toy <noreply@example.com>"
+    // 画面の場所（Cloudflare の無料のアドレス ○○.pages.dev。D-051）。検証環境・本番で置き換える
+    "ALLOWED_ORIGIN": "http://localhost:3000"
   }
-  // PARENT_MODE_SECRET、SUPABASE_SECRET_KEY、RESEND_API_KEY は秘密の設定（wrangler secret put）だけに置く。ここには書かない
+  // PARENT_MODE_SECRET、SUPABASE_SECRET_KEY は秘密の設定（wrangler secret put）だけに置く。ここには書かない
 }

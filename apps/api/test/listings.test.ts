@@ -58,14 +58,38 @@ const fixtureOwner = (f: TestFamily) => ({ householdId: f.householdId, childId: 
 
 // ---------------------------------------------------------------
 
+describe("写真を配る（GET /images/:key。D-051）", () => {
+  it("ログインなしで見られる。形式・長い保存・中身の推測の禁止を付ける。変わっていなければ 304", async () => {
+    const fam = await newFamily();
+    const up = await call("/v1/images", { method: "POST", token: fam.token, childId: fam.childId, body: jpeg({ width: 640, height: 480 }) });
+    const url = (await json(up)).url as string;
+    expect(url).toMatch(/^https:\/\/api\.test\/images\/[0-9a-f-]{36}$/);
+
+    const res = await call(new URL(url).pathname);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(new Uint8Array(await res.arrayBuffer()).length).toBeGreaterThan(0);
+
+    const again = await call(new URL(url).pathname, { headers: { "If-None-Match": res.headers.get("ETag")! } });
+    expect(again.status).toBe(304);
+  });
+
+  it("ない写真・キーの形が違うときは 404", async () => {
+    expect((await call(`/images/${crypto.randomUUID()}`)).status).toBe(404);
+    expect((await call("/images/not-a-key")).status).toBe(404);
+  });
+});
+
 describe("写真を送る（POST /v1/images）", () => {
-  it("JPEG を送ると、R2 に保存し、配信の URL を返す", async () => {
+  it("JPEG を送ると、R2 に保存し、API から配る URL を返す", async () => {
     const fam = await newFamily();
     const res = await call("/v1/images", { method: "POST", token: fam.token, childId: fam.childId, body: jpeg({ width: 1280, height: 960 }) });
     expect(res.status).toBe(201);
     const body = await json(res);
     expect(body).toMatchObject({ width: 1280, height: 960 });
-    const key = (body.url as string).replace("https://img.test/", "");
+    const key = (body.url as string).replace("https://api.test/images/", "");
     // 推測できない乱数のキー
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
     const stored = await testEnv.IMAGES.get(key);
@@ -84,7 +108,7 @@ describe("写真を送る（POST /v1/images）", () => {
       headers: { "Content-Type": "image/jpeg" },
     });
     expect(res.status).toBe(201);
-    const key = ((await json(res)).url as string).replace("https://img.test/", "");
+    const key = ((await json(res)).url as string).replace("https://api.test/images/", "");
     expect((await testEnv.IMAGES.get(key))?.httpMetadata?.contentType).toBe("image/webp");
   });
 

@@ -8,8 +8,10 @@ import { ApiError, errors } from "./errors";
 import { hashPin, issueParentKey, readParentKey, verifyPin } from "./parent-key";
 import { addMinutes, pinSchema, readJson, type AppEnv, type Ctx, type RouteSpec, type Session } from "./context";
 import { createHousehold, startSignup } from "./signup";
+import { recoverAccount } from "./recovery";
 import { getExchange, listExchanges, listMessages, performAction, requestExchange, sendMessage } from "./exchanges";
 import { createReport } from "./reports";
+import { listNotifications, markNotificationsRead, unreadCount } from "./notifications";
 import {
   addFavorite,
   approveListing,
@@ -22,6 +24,7 @@ import {
   rejectListing,
   removeFavorite,
   searchListings,
+  serveImage,
   updateListing,
   uploadImage,
   withdrawListing,
@@ -31,9 +34,9 @@ export type { RouteSpec, Who } from "./context";
 
 /** 保護者モードの鍵の期限：最後の操作から30分（D-043） */
 export const PARENT_MODE_MINUTES = 30;
-/** PIN を続けて間違えてよい回数。これに達したらパスワードでのログインが必要（D-043） */
+/** PIN を続けて間違えてよい回数。これに達したらパスキーでのログインが必要（D-043、D-051） */
 export const PIN_MAX_FAILURES = 5;
-/** パスワードでログインした直後とみなす時間（D-046） */
+/** パスキーでログインした直後とみなす時間（D-046、D-051） */
 export const AFTER_LOGIN_SECONDS = 5 * 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,6 +50,8 @@ export const ROUTES: RouteSpec[] = [
   { method: "GET", path: "/v1/regions", who: "public", handler: listRegions },
   { method: "POST", path: "/v1/signup", who: "public", handler: startSignup },
   { method: "POST", path: "/v1/households", who: "registering", handler: createHousehold },
+  // パスキーをなくしたとき（D-051）
+  { method: "POST", path: "/v1/recovery", who: "public", handler: recoverAccount },
   { method: "GET", path: "/v1/me", who: "either", allowInactive: true, handler: getMe },
   { method: "PUT", path: "/v1/me/pin", who: "parent", handler: changePin },
   { method: "POST", path: "/v1/parent-mode", who: "either", handler: enterParentMode },
@@ -77,6 +82,9 @@ export const ROUTES: RouteSpec[] = [
   { method: "POST", path: "/v1/exchanges/:id/messages", who: "parent", handler: sendMessage },
   // 通報（11 §5.5）
   { method: "POST", path: "/v1/reports", who: "parent", handler: createReport },
+  // アプリの中の通知（D-051）
+  { method: "GET", path: "/v1/notifications", who: "parent", handler: listNotifications },
+  { method: "POST", path: "/v1/notifications/read", who: "parent", handler: markNotificationsRead },
 ];
 
 export function createApp(routes: RouteSpec[] = ROUTES) {
@@ -95,6 +103,8 @@ export function createApp(routes: RouteSpec[] = ROUTES) {
   for (const spec of routes) {
     app.on(spec.method, spec.path, authorize(spec), spec.handler);
   }
+  // 写真（だれでも見られる。キーは推測できない。D-051）
+  app.get("/images/:key", serveImage);
 
   app.notFound(() => {
     throw errors.notFound();
@@ -234,6 +244,8 @@ async function getMe(c: Ctx) {
     },
     mode: s.isParentMode ? "parent" : "child",
     children: await childrenOf(c.var.db, s.householdId),
+    // 保護者への通知のうち、まだ読んでいない数（子供の画面でも「おうちの人へのお知らせ」の印に使う。D-051）
+    unreadNotifications: await unreadCount(c, s.guardianId),
   });
 }
 
@@ -243,7 +255,7 @@ async function listChildren(c: Ctx) {
 
 const enterSchema = z.union([z.object({ pin: pinSchema }), z.object({ afterLogin: z.literal(true) })]);
 
-/** 保護者モードに入る（11 §2.4）。PIN か、パスワードでログインした直後であること */
+/** 保護者モードに入る（11 §2.4）。PIN か、パスキーでログインした直後であること */
 async function enterParentMode(c: Ctx) {
   const input = await readJson(c, enterSchema);
   const { db, now, session } = c.var;
@@ -257,7 +269,7 @@ async function enterParentMode(c: Ctx) {
     );
     const g = rows[0];
     if ("afterLogin" in input) {
-      outcome = isRecentPasswordLogin(session.claims, now) ? await issue(c) : errors.recentLoginRequired();
+      outcome = isRecentPasskeyLogin(session.claims, now) ? await issue(c) : errors.recentLoginRequired();
     } else if (g.pin_failed_count >= PIN_MAX_FAILURES) {
       outcome = errors.pinLocked();
     } else if (g.pin_hash && (await verifyPin(c.env.PARENT_MODE_SECRET, session.guardianId, input.pin, g.pin_hash))) {
@@ -292,11 +304,15 @@ async function issue(c: Ctx): Promise<{ key: string }> {
   return { key: await issueParentKey(c.env.PARENT_MODE_SECRET, sessionId) };
 }
 
-/** パスワードでログインした直後か（トークンの amr の時刻で判定。amr がなければ false） */
-function isRecentPasswordLogin(claims: AuthClaims, now: Date): boolean {
-  const password = claims.amr?.find((a) => a.method === "password");
-  if (!password) return false;
-  const elapsed = now.getTime() / 1000 - password.timestamp;
+/**
+ * パスキーでログインした直後か（トークンの amr の時刻で判定。amr がなければ false）。
+ * Supabase Auth はパスキーでのログインを amr の "passkey" で表す（supabase/auth の internal/models/factor.go）。
+ * 登録や復旧の1回だけのトークンでのログインは含めない（その後にパスキーでログインし直してもらう）
+ */
+function isRecentPasskeyLogin(claims: AuthClaims, now: Date): boolean {
+  const passkey = claims.amr?.find((a) => a.method === "passkey");
+  if (!passkey) return false;
+  const elapsed = now.getTime() / 1000 - passkey.timestamp;
   return elapsed >= -60 && elapsed <= AFTER_LOGIN_SECONDS;
 }
 

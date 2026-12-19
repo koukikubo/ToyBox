@@ -10,18 +10,12 @@ export type Env = {
   PARENT_MODE_SECRET: string;
   /** Supabase のプロジェクトの URL（https://<project>.supabase.co） */
   SUPABASE_URL: string;
-  /** Supabase の秘密鍵（招待のメールを送るのに使う。Workers の秘密の設定だけに置く） */
+  /** Supabase の秘密鍵（利用者を作る・消すのに使う。Workers の秘密の設定だけに置く） */
   SUPABASE_SECRET_KEY: string;
   /** いまの利用規約の版。登録のときに、この版への同意を求める（FR-002） */
   TERMS_VERSION: string;
   /** 写真の置き場（R2。ADR-06） */
   IMAGES: R2Bucket;
-  /** 写真を配信する URL（https://img.<domain>。11 §7） */
-  IMAGE_BASE_URL: string;
-  /** Resend の API キー（通知メールの送信。D-050）。Workers の秘密の設定だけに置く。ない環境では送らない */
-  RESEND_API_KEY?: string;
-  /** 通知メールの送信元（例：Toy or Toy <noreply@<domain>>）。Resend で確認したドメインにする */
-  EMAIL_FROM: string;
   /** 画面のドメイン（CORS で許可する） */
   ALLOWED_ORIGIN: string;
 };

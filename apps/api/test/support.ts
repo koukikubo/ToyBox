@@ -28,8 +28,10 @@ export async function fixtures() {
 }
 
 type TokenOptions = {
-  /** パスワードでログインしてからの秒数。省くと amr を入れない */
-  passwordLoginSecondsAgo?: number;
+  /** パスキーでログインしてからの秒数。省くと amr を入れない */
+  passkeyLoginSecondsAgo?: number;
+  /** amr の方法を変える（パスキー以外でのログイン。既定は passkey） */
+  amrMethod?: string;
   /** 期限までの秒数（負なら期限切れ） */
   expiresInSeconds?: number;
   /** 別の鍵で署名する（偽物のトークン） */
@@ -43,8 +45,8 @@ export async function makeToken(sub: string, opts: TokenOptions = {}): Promise<s
     ? (await generateKeyPair("ES256")).privateKey
     : await importJWK(JSON.parse(testEnv.TEST_PRIVATE_JWK) as JWK, "ES256");
   const claims: Record<string, unknown> = { role: "authenticated", session_id: crypto.randomUUID() };
-  if (opts.passwordLoginSecondsAgo !== undefined) {
-    claims.amr = [{ method: "password", timestamp: now - opts.passwordLoginSecondsAgo }];
+  if (opts.passkeyLoginSecondsAgo !== undefined) {
+    claims.amr = [{ method: opts.amrMethod ?? "passkey", timestamp: now - opts.passkeyLoginSecondsAgo }];
   }
   return new SignJWT(claims)
     .setProtectedHeader({ alg: "ES256", kid: "test" })
@@ -118,4 +120,9 @@ export async function enterParentMode(family: TestFamily, pin = TEST_PIN): Promi
 
 export async function errorCode(res: Response): Promise<string> {
   return ((await res.json()) as { error: { code: string } }).error.code;
+}
+
+/** 偽物の Supabase（vitest.config.ts）が消した利用者とパスキー */
+export async function supabaseLog(): Promise<{ deletedUsers: string[]; deletedPasskeys: string[] }> {
+  return (await fetch("https://supabase.test/__test/log")).json();
 }

@@ -1,8 +1,9 @@
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { pinSchema, readJson, type Ctx } from "./context";
 import { ApiError, errors } from "./errors";
-import { hashPin } from "./parent-key";
+import { hashPin, hashRecoveryCode } from "./parent-key";
+import { newRecoveryCode } from "./recovery";
+import { createAuthUser, deleteAuthUser, issueLoginToken } from "./supabase-admin";
 
 /** 登録の期限（D-047） */
 export const SIGNUP_VALID_DAYS = 3;
@@ -16,8 +17,9 @@ const signupSchema = z.object({
 });
 
 /**
- * 登録を始める（11 §2.2、§2.7、FR-001, 002, 006）。
- * 招待コードを予約し、Supabase Auth から招待のメールを送る。
+ * 登録を始める（11 §2.2、§2.7、FR-001, 002, 006、D-051）。
+ * 招待コードを予約し、Supabase Auth の利用者を作り、1回だけのログインのトークンを返す。
+ * メールは送らない。画面はトークンでログインし、パスキーを登録してから家庭を作る。
  * 招待コードが正しくない・使用済み・期限切れ・ほかの人が登録中のときは、同じエラーを返す。
  */
 export async function startSignup(c: Ctx) {
@@ -33,27 +35,26 @@ export async function startSignup(c: Ctx) {
   if (sw.rows[0] && !sw.rows[0].is_enabled) throw errors.signupPaused();
 
   await db.query("begin");
-  let result: Awaited<ReturnType<typeof reserveAndInvite>>;
+  let result: { tokenHash: string } | ApiError;
   try {
-    result = await reserveAndInvite(c, input.invitationCode, input.regionId, email, now);
+    result = await reserveAndCreateUser(c, input.invitationCode, input.regionId, email, now);
   } catch (e) {
     await db.query("rollback");
     throw e;
   }
-  // 招待のメールを送れたときだけ予約を残す。それ以外は取り消す
-  await db.query(result === "invited" ? "commit" : "rollback");
+  // 利用者を作れたときだけ予約を残す。それ以外は取り消す
+  await db.query(result instanceof ApiError ? "rollback" : "commit");
   if (result instanceof ApiError) throw result;
-  // メールアドレスがすでに登録済みでも、同じ応答にする（登録の有無を知られないため）
-  return c.json({ status: "invited" }, 202);
+  return c.json({ tokenHash: result.tokenHash }, 201);
 }
 
-async function reserveAndInvite(
+async function reserveAndCreateUser(
   c: Ctx,
   code: string,
   regionId: string,
   email: string,
   now: Date,
-): Promise<"invited" | "not_invited" | ApiError> {
+): Promise<{ tokenHash: string } | ApiError> {
   const { db } = c.var;
   // 招待コードの行をロックし、同じコードの同時の登録は先の1人だけにする（D-047）
   const inv = await db.query<{ id: string }>(
@@ -77,21 +78,18 @@ async function reserveAndInvite(
     [invitation.id, regionId, email, c.env.TERMS_VERSION, now, SIGNUP_VALID_DAYS],
   );
 
-  const supabase = createClient(c.env.SUPABASE_URL, c.env.SUPABASE_SECRET_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await supabase.auth.admin.inviteUserByEmail(email, {
-    redirectTo: `${c.env.ALLOWED_ORIGIN}/signup/complete/`,
-  });
-  if (error || !data.user) {
-    // 入力の問題（すでに登録済みのメールアドレスなど）は、予約を取り消して同じ応答にする。
-    // Supabase が使えないときは、時間をおいてもらう
-    const status = error?.status ?? 0;
-    if (status >= 400 && status < 500) return "not_invited";
+  const user = await createAuthUser(c.env, email);
+  // メールを送らないため、登録済みのメールアドレスは、その場で伝えるしかない（D-051）
+  if (user === "taken") return errors.invalid({ email: "このメールアドレスでは登録できません" });
+  if (user === "unavailable") return errors.unavailable();
+  const tokenHash = await issueLoginToken(c.env, email);
+  if (!tokenHash) {
+    // 作った利用者は残さない（残すと、同じメールアドレスで登録し直せない）
+    await deleteAuthUser(c.env, user.id);
     return errors.unavailable();
   }
-  await db.query("update app.signups set auth_user_id = $2 where id = $1", [signup.rows[0].id, data.user.id]);
-  return "invited";
+  await db.query("update app.signups set auth_user_id = $2 where id = $1", [signup.rows[0].id, user.id]);
+  return { tokenHash };
 }
 
 const householdSchema = z.object({
@@ -101,7 +99,8 @@ const householdSchema = z.object({
 
 /**
  * 家庭と保護者を作り、登録を終える（11 §2.2、§2.7）。
- * 招待のメールからパスワードを決めた後に呼ぶ。招待コードはここで使用済みにする。
+ * 登録のトークンでログインした後に呼ぶ。招待コードはここで使用済みにする。
+ * 復旧コード（D-051）を作り、この応答でだけ返す（画面で控えてもらう）。
  */
 export async function createHousehold(c: Ctx) {
   const input = await readJson(c, householdSchema);
@@ -140,22 +139,24 @@ export async function createHousehold(c: Ctx) {
       [signup.region_id, input.displayName, signup.invitation_id, now],
     );
     const householdId = h.rows[0].id;
-    // 招待のメールのリンクからパスワードを決めたので、メールアドレスは確かめ済み
+    // メールを送らないため、メールアドレスは確かめていない（email_verified_at は空。D-051）
     const g = await db.query<{ id: string }>(
       `insert into app.guardians
-         (household_id, email, email_verified_at, auth_user_id, terms_version, terms_agreed_at, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $3, $3) returning id`,
+         (household_id, email, auth_user_id, terms_version, terms_agreed_at, created_at, updated_at)
+       values ($1, $2, $4, $5, $6, $3, $3) returning id`,
       [householdId, signup.email, now, claims.sub, signup.terms_version, signup.terms_agreed_at],
     );
     const guardianId = g.rows[0].id;
-    await db.query("update app.guardians set pin_hash = $2 where id = $1", [
+    const recoveryCode = newRecoveryCode();
+    await db.query("update app.guardians set pin_hash = $2, recovery_code_hash = $3 where id = $1", [
       guardianId,
       await hashPin(c.env.PARENT_MODE_SECRET, guardianId, input.pin),
+      await hashRecoveryCode(c.env.PARENT_MODE_SECRET, guardianId, recoveryCode),
     ]);
     await db.query("update app.invitations set used_at = $2 where id = $1", [signup.invitation_id, now]);
     await db.query("update app.signups set completed_at = $2 where id = $1", [signup.id, now]);
     await db.query("commit");
-    return c.json({ householdId }, 201);
+    return c.json({ householdId, recoveryCode }, 201);
   } catch (e) {
     await db.query("rollback");
     throw e;

@@ -1,7 +1,7 @@
 /**
- * 保護者モードの鍵と PIN のハッシュ（11 §2.4）。
- * どちらもサーバーの秘密の値（PARENT_MODE_SECRET）を使った HMAC-SHA256。
- * 秘密の値を替えると、すべての鍵と PIN が無効になる（10 §9.4 の手順）。
+ * 保護者モードの鍵と、PIN・復旧コード（D-051）のハッシュ（11 §2.4）。
+ * どれもサーバーの秘密の値（PARENT_MODE_SECRET）を使った HMAC-SHA256。
+ * 秘密の値を替えると、すべての鍵・PIN・復旧コードが無効になる（10 §9.4 の手順）。
  */
 
 const encoder = new TextEncoder();
@@ -34,6 +34,19 @@ function fromBase64Url(s: string): Uint8Array<ArrayBuffer> | null {
 export async function hashPin(secret: string, guardianId: string, pin: string): Promise<string> {
   const sig = await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`pin:${guardianId}:${pin}`));
   return toBase64Url(sig);
+}
+
+/** 復旧コード（D-051）のハッシュ。PIN と同じ作り */
+export async function hashRecoveryCode(secret: string, guardianId: string, code: string): Promise<string> {
+  const sig = await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`recovery:${guardianId}:${code}`));
+  return toBase64Url(sig);
+}
+
+/** 復旧コードが正しいか */
+export async function verifyRecoveryCode(secret: string, guardianId: string, code: string, stored: string): Promise<boolean> {
+  const sig = fromBase64Url(stored);
+  if (!sig) return false;
+  return crypto.subtle.verify("HMAC", await hmacKey(secret), sig, encoder.encode(`recovery:${guardianId}:${code}`));
 }
 
 /** PIN が正しいか。比べるのに時間の差が出ないよう、HMAC の検証で比べる */

@@ -1,7 +1,7 @@
 import type pg from "pg";
 
 /**
- * 通知メールの種類（12 §7）。件名と本文は、送る段階（定期実行）で種類ごとに作る。
+ * 通知の種類（12 §7）。見出しと本文は、見せるときに種類ごとに作る（notification-text.ts）。
  * 差し込み値（payload）には ID と理由だけを入れる。メッセージの本文や個人情報は入れない（D-039、12 §7）。
  */
 export type NotificationTemplate =
@@ -18,19 +18,21 @@ export type NotificationTemplate =
   | "child_turned_12"; // 子供が12歳になった → その家庭（定期実行）
 
 /**
- * 通知を「送る予定」として記録する（09 T-06）。状態の変更と同じトランザクションの中で呼ぶ。
- * 宛先はその家庭の保護者。
+ * 通知を記録する（09 T-06）。状態の変更と同じトランザクションの中で呼ぶ。
+ * 宛先はその家庭の保護者。アプリの中で見せる（D-051）。status は、将来プッシュ通知を送るときに使う
  */
 export async function notify(
   db: pg.ClientBase,
   householdIds: string[],
   template: NotificationTemplate,
   payload: Record<string, string>,
+  /** 通知の時刻。省くと DB の時刻（定期実行では、処理の基準の時刻を渡す） */
+  at?: Date,
 ) {
   if (householdIds.length === 0) return;
   await db.query(
-    `insert into app.notification_outbox (guardian_id, template, payload)
-     select g.id, $2, $3::jsonb from app.guardians g where g.household_id = any($1::uuid[])`,
-    [householdIds, template, JSON.stringify(payload)],
+    `insert into app.notification_outbox (guardian_id, template, payload, created_at)
+     select g.id, $2, $3::jsonb, coalesce($4::timestamptz, now()) from app.guardians g where g.household_id = any($1::uuid[])`,
+    [householdIds, template, JSON.stringify(payload), at ?? null],
   );
 }

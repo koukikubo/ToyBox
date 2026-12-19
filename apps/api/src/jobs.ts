@@ -1,10 +1,8 @@
-import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
-import { renderEmail, isKnownTemplate, type EmailResult, type EmailSender } from "./email";
 import type { Env } from "./env";
 import { invalidatePendingWith, lockListingsOf, releaseExchange } from "./exchange-db";
 import { notify } from "./notify";
-import { createResendSender } from "./resend";
+import { deleteAuthUser } from "./supabase-admin";
 
 /**
  * 定期実行（11 §5.6、ADR-05、10 §5.4, §8.1）。
@@ -14,7 +12,6 @@ import { createResendSender } from "./resend";
 
 /** Cron の式と処理の対応（wrangler.jsonc の triggers.crons と同じ値にする） */
 export const CRONS = {
-  notifications: "*/5 * * * *",
   deadlines: "*/15 * * * *",
   // 毎日 3:17（日本時間）。0分ちょうどは混みやすいため外す
   daily: "17 18 * * *",
@@ -24,31 +21,12 @@ export const CRONS = {
 export const JOB_BATCH = 20;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MINUTE_MS = 60 * 1000;
 const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);
 
-/** 送り直すまでの間隔（5分、10分、20分…最大12時間）と、あきらめるまでの回数 */
-export const EMAIL_MAX_ATTEMPTS = 10;
-export function retryDelayMs(attempts: number) {
-  return Math.min(5 * MINUTE_MS * 2 ** attempts, 12 * 60 * MINUTE_MS);
-}
-
-/** 送信サービスの1日の上限が戻る時刻（次の UTC の0時。少し余裕を持たせる） */
-export function nextQuotaReset(now: Date) {
-  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 5));
-  return d;
-}
-
-/** 送信を引き受けてから、送れたかどうかを書くまでの猶予。これを過ぎたら、次の回で送り直す */
-const EMAIL_LEASE_MS = 10 * MINUTE_MS;
-
 export type JobDeps = {
-  /** メールの送信（Resend）。API キーがないときは null（送らずに待たせる） */
-  email: EmailSender | null;
   /** Supabase Auth の利用者を消す */
   deleteAuthUser: (id: string) => Promise<"deleted" | "not_found" | "error">;
   images: R2Bucket;
-  appOrigin: string;
 };
 
 async function inTransaction<T>(db: pg.ClientBase, fn: () => Promise<T>): Promise<T> {
@@ -188,87 +166,9 @@ export async function notifyDeadlinesSoon(db: pg.ClientBase, now: Date, limit = 
         : e.status === "established"
           ? [e.requester_household_id, e.partner_household_id].filter((h) => !(e.receipts ?? []).includes(h))
           : [e.partner_household_id];
-    await notify(db, to, "exchange_deadline_soon", { exchangeId: e.id, deadline: e.deadline });
+    await notify(db, to, "exchange_deadline_soon", { exchangeId: e.id, deadline: e.deadline }, now);
   }
   return rows.length;
-}
-
-// ---------------------------------------------------------------
-// 通知メールの送信（5分ごと。T-06）
-// ---------------------------------------------------------------
-
-/**
- * 送信待ちのメールを送る。先に「引き受けた」印（次の送信の時刻を10分後に）を付けてから送るので、
- * 同時に2つ動いても、同じメールを2回送らない。送れなかったものは、間隔を空けて送り直す。
- */
-export async function runNotifications(db: pg.ClientBase, deps: JobDeps, now: Date, limit = JOB_BATCH) {
-  const result = { sent: 0, retry: 0, failed: 0, waiting: 0 };
-  // 送信サービスの設定がないとき（手元・検証環境の準備前）は、送らずに待たせる（記録は残る）
-  if (!deps.email) return result;
-
-  const { rows } = await db.query<{ id: string; template: string; payload: Record<string, string>; attempts: number; email: string | null }>(
-    `with claimed as (
-       update app.notification_outbox o set next_attempt_at = $2
-        where o.id in (select id from app.notification_outbox
-                        where status = 'pending' and next_attempt_at <= $1
-                        order by next_attempt_at limit $3
-                        for update skip locked)
-       returning o.id, o.guardian_id, o.template, o.payload, o.attempts
-     )
-     select c.id, c.template, c.payload, c.attempts, g.email
-       from claimed c join app.guardians g on g.id = c.guardian_id`,
-    [now, new Date(now.getTime() + EMAIL_LEASE_MS), limit],
-  );
-
-  for (const [i, n] of rows.entries()) {
-    // 退会後に宛先を消した、知らない種類：送れないので終わりにする
-    if (!n.email || !isKnownTemplate(n.template)) {
-      await mark(db, n.id, "failed", now);
-      result.failed += 1;
-      continue;
-    }
-    let outcome: EmailResult;
-    try {
-      outcome = await deps.email.send(renderEmail(n.template, n.payload, n.email, deps.appOrigin), n.id);
-    } catch {
-      outcome = "retry";
-    }
-    if (outcome === "quota") {
-      // 上限は UTC の0時に戻る。この回の残りも送れないので、まとめてその時刻まで待たせる（回数には数えない）
-      const waiting = rows.slice(i).map((r) => r.id);
-      await db.query("update app.notification_outbox set next_attempt_at = $2 where id = any($1::uuid[])", [
-        waiting,
-        nextQuotaReset(now),
-      ]);
-      result.waiting += waiting.length;
-      break;
-    }
-    if (outcome === "sent") {
-      await mark(db, n.id, "sent", now);
-      result.sent += 1;
-    } else if (outcome === "rejected" || n.attempts + 1 >= EMAIL_MAX_ATTEMPTS) {
-      await mark(db, n.id, "failed", now, n.attempts + 1);
-      result.failed += 1;
-    } else {
-      await db.query("update app.notification_outbox set attempts = $2, next_attempt_at = $3 where id = $1", [
-        n.id,
-        n.attempts + 1,
-        new Date(now.getTime() + retryDelayMs(n.attempts)),
-      ]);
-      result.retry += 1;
-    }
-  }
-  return result;
-}
-
-async function mark(db: pg.ClientBase, id: string, status: "sent" | "failed", now: Date, attempts?: number) {
-  await db.query(
-    `update app.notification_outbox
-        set status = $2::text, sent_at = case when $2::text = 'sent' then $3::timestamptz else null end,
-            attempts = coalesce($4, attempts)
-      where id = $1`,
-    [id, status, now, attempts ?? null],
-  );
 }
 
 // ---------------------------------------------------------------
@@ -285,7 +185,7 @@ export async function runDaily(db: pg.ClientBase, deps: JobDeps, now: Date) {
     unusedImages: () => deleteUnusedImages(db, deps, now),
     anonymized: () => anonymizeWithdrawn(db, deps, now),
     childrenTurned12: () => notifyChildrenTurned12(db, now),
-    oldNotifications: () => deleteCount(db, "delete from app.notification_outbox where status <> 'pending' and coalesce(sent_at, created_at) < $1", [ago(now, 30 * DAY_MS)]),
+    oldNotifications: () => deleteCount(db, "delete from app.notification_outbox where created_at < $1", [ago(now, 30 * DAY_MS)]),
     oldEvidence: () =>
       deleteCount(
         db,
@@ -314,7 +214,7 @@ async function deleteCount(db: pg.ClientBase, sql: string, params: unknown[]) {
 
 /**
  * 登録の途中の状態を消す（D-047）。
- * 終わったものは行だけを消す。期限の切れたものは、招待のメールで作られた Supabase Auth の利用者も消す。
+ * 終わったものは行だけを消す。期限の切れたものは、登録の途中で作った Supabase Auth の利用者も消す。
  */
 async function cleanSignups(db: pg.ClientBase, deps: JobDeps, now: Date) {
   let n = await deleteCount(db, "delete from app.signups where completed_at is not null", []);
@@ -390,7 +290,7 @@ async function anonymizeWithdrawn(db: pg.ClientBase, deps: JobDeps, now: Date) {
       );
       await db.query(
         `update app.guardians
-            set email = null, email_verified_at = null, auth_user_id = null, pin_hash = null,
+            set email = null, email_verified_at = null, auth_user_id = null, pin_hash = null, recovery_code_hash = null,
                 parent_mode_session_id = null, parent_mode_expires_at = null, updated_at = $2
           where household_id = $1`,
         [id, now],
@@ -424,7 +324,7 @@ async function notifyChildrenTurned12(db: pg.ClientBase, now: Date) {
       limit $2`,
     [now, JOB_BATCH * 5],
   );
-  for (const c of rows) await notify(db, [c.household_id], "child_turned_12", { childId: c.id });
+  for (const c of rows) await notify(db, [c.household_id], "child_turned_12", { childId: c.id }, now);
   return rows.length;
 }
 
@@ -434,20 +334,7 @@ async function notifyChildrenTurned12(db: pg.ClientBase, now: Date) {
 
 /** 本番の部品を作る */
 export function productionDeps(env: Env): JobDeps {
-  const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  return {
-    // 送信サービスは Resend（D-050）。API キーがなければ送らない（送信待ちのまま残す）
-    email: env.RESEND_API_KEY ? createResendSender(env.RESEND_API_KEY, env.EMAIL_FROM) : null,
-    async deleteAuthUser(id) {
-      const { error } = await supabase.auth.admin.deleteUser(id);
-      if (!error) return "deleted";
-      return error.status === 404 ? "not_found" : "error";
-    },
-    images: env.IMAGES,
-    appOrigin: env.ALLOWED_ORIGIN,
-  };
+  return { deleteAuthUser: (id) => deleteAuthUser(env, id), images: env.IMAGES };
 }
 
 export async function runScheduled(cron: string, env: Env, deps: JobDeps, now = new Date()) {
@@ -455,8 +342,6 @@ export async function runScheduled(cron: string, env: Env, deps: JobDeps, now = 
   await db.connect();
   try {
     switch (cron) {
-      case CRONS.notifications:
-        return { notifications: await runNotifications(db, deps, now) };
       case CRONS.deadlines:
         return { deadlines: await runDeadlines(db, now), deadlinesSoon: await notifyDeadlinesSoon(db, now) };
       case CRONS.daily:

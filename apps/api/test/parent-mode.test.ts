@@ -58,11 +58,11 @@ describe("PIN で保護者モードに入る", () => {
   });
 });
 
-describe("パスワードでログインした直後", () => {
+describe("パスキーでログインした直後（D-046、D-051）", () => {
   it("PIN なしで保護者モードに入れ、PIN の失敗の回数も戻る", async () => {
     const fam = await newFamily();
     for (let i = 0; i < PIN_MAX_FAILURES; i++) await tryPin(fam.token, WRONG_PIN);
-    const fresh = await makeToken(fam.authUserId, { passwordLoginSecondsAgo: 10 });
+    const fresh = await makeToken(fam.authUserId, { passkeyLoginSecondsAgo: 10 });
     const res = await call("/v1/parent-mode", { method: "POST", token: fresh, body: { afterLogin: true } });
     expect(res.status).toBe(200);
     expect((await tryPin(fam.token, TEST_PIN)).status).toBe(200);
@@ -70,8 +70,15 @@ describe("パスワードでログインした直後", () => {
 
   it(`ログインから${AFTER_LOGIN_SECONDS}秒を過ぎていたら PIN が必要`, async () => {
     const fam = await newFamily();
-    const old = await makeToken(fam.authUserId, { passwordLoginSecondsAgo: AFTER_LOGIN_SECONDS + 30 });
+    const old = await makeToken(fam.authUserId, { passkeyLoginSecondsAgo: AFTER_LOGIN_SECONDS + 30 });
     const res = await call("/v1/parent-mode", { method: "POST", token: old, body: { afterLogin: true } });
+    expect(await errorCode(res)).toBe("recent_login_required");
+  });
+
+  it.each(["password", "otp", "magiclink"])("パスキー以外（%s）でのログインの直後は PIN が必要", async (method) => {
+    const fam = await newFamily();
+    const token = await makeToken(fam.authUserId, { passkeyLoginSecondsAgo: 10, amrMethod: method });
+    const res = await call("/v1/parent-mode", { method: "POST", token, body: { afterLogin: true } });
     expect(await errorCode(res)).toBe("recent_login_required");
   });
 

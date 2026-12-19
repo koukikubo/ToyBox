@@ -1,6 +1,7 @@
 import { ageBand, isEligibleAge, LISTING_DESCRIPTION_MAX, LISTING_NAME_MAX } from "@toy/shared";
+import type { Context } from "hono";
 import { z } from "zod";
-import { readJson, type Ctx } from "./context";
+import { readJson, type AppEnv, type Ctx } from "./context";
 import { ApiError, errors } from "./errors";
 import { invalidatePendingWith } from "./exchange-db";
 import { inspectImage } from "./image-format";
@@ -37,7 +38,8 @@ export const VISIBLE_TO_OTHERS = `
 export const COVER_KEY = `(select i.object_key from app.listing_images i where i.listing_id = l.id order by i.position limit 1)`;
 
 export function imageUrl(c: Ctx, key: string | null) {
-  return key ? `${c.env.IMAGE_BASE_URL}/${key}` : null;
+  // 写真は API が配る（GET /images/:key。D-051）。独自ドメインを持たないため、API と同じ場所にする
+  return key ? `${new URL(c.req.url).origin}/images/${key}` : null;
 }
 
 export function idParam(c: Ctx, name = "id"): string {
@@ -84,7 +86,7 @@ export function readQuery<T>(c: Ctx, schema: z.ZodType<T>): T {
 export const limitSchema = z.coerce.number().int().min(1).max(PAGE_MAX).default(PAGE_DEFAULT);
 
 /** 1件多く読み、続きがあるかを知る */
-function page<T extends { cursor_at: string; id: string }>(rows: T[], limit: number) {
+export function page<T extends { cursor_at: string; id: string }>(rows: T[], limit: number) {
   const items = rows.slice(0, limit);
   const last = items[items.length - 1];
   return { items, nextCursor: rows.length > limit && last ? encodeCursor(last.cursor_at, last.id) : null };
@@ -541,4 +543,24 @@ export async function removeFavorite(c: Ctx) {
     listingId,
   ]);
   return c.body(null, 204);
+}
+
+/**
+ * 写真を配る（D-051）。R2 の公開の URL（r2.dev）は本番向きではないため、API から返す。
+ * キーは推測できない UUID。一度保存した写真は変わらないので、長く保存してもらう。
+ * DB にはつながない（1回の処理を軽くする）。
+ */
+export async function serveImage(c: Context<AppEnv>) {
+  const key = c.req.param("key") ?? "";
+  if (!UUID.test(key)) throw errors.notFound();
+  const obj = await c.env.IMAGES.get(key, { onlyIf: c.req.raw.headers });
+  if (!obj) throw errors.notFound();
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set("ETag", obj.httpEtag);
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  headers.set("X-Content-Type-Options", "nosniff");
+  // 条件つきの要求で、変わっていないとき
+  if (!("body" in obj)) return new Response(null, { status: 304, headers });
+  return new Response(obj.body, { headers });
 }
