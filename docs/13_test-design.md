@@ -2,8 +2,8 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | v0.1 |
-| 状態 | 案（§10 の確認待ち） |
+| 版 | v0.2 |
+| 状態 | §10 の8項目を開発者が承認（D-045、2026-12-19） |
 | 作成日 | 2026-12-19 |
 | 工程 | 12. テスト設計 |
 | 入力 | [03_use-cases.md](./03_use-cases.md)（§4 基本シナリオ、§5 例外）、[05_non-functional-requirements.md](./05_non-functional-requirements.md)、[06_mvp-scope.md](./06_mvp-scope.md)（§4 完了条件）、[09_exchange-workflow.md](./09_exchange-workflow.md)、[10_db-physical-design.md](./10_db-physical-design.md)、[11_api-design.md](./11_api-design.md)、[12_ui-ux-design.md](./12_ui-ux-design.md) |
@@ -203,7 +203,7 @@
 
 ---
 
-## 10. 確認していただきたいこと
+## 10. 確認していただいたこと（D-045 で承認済み）
 
 | No | 項目 | 提案 | 理由 |
 |---|---|---|---|
