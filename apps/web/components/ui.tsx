@@ -1,21 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { DEMO_PARENT_PIN, type Listing } from "@toy/shared";
-import { useStore } from "@/lib/store";
-
-/** その画面のモードかどうかを確かめる。違えば移動する（本番ではサーバー側でも確かめる。NFR-SE-03） */
-export function useRequireMode(mode: "parent" | "child") {
-  const { session } = useStore();
-  const router = useRouter();
-  const ok = session.mode === mode;
-  useEffect(() => {
-    if (!ok) router.replace(session.mode === "child" ? "/child/" : "/parent/");
-  }, [ok, router, session.mode]);
-  return ok;
-}
+import type { ReactNode } from "react";
 
 /** ロゴ。1文字ずつ色を変える */
 export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
@@ -37,35 +23,9 @@ export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
   );
 }
 
-const TILE_COLORS = ["bg-sun-light", "bg-sky-light", "bg-cherry-light", "bg-leaf-light", "bg-tangerine-light"];
-
-function tileColor(seed: string): string {
-  let h = 0;
-  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return TILE_COLORS[h % TILE_COLORS.length];
-}
-
-/** おもちゃの写真の代わり（プロトタイプでは絵文字）。おもちゃごとに背景の色を変える */
-export function ToyEmoji({ listing, size = "md" }: { listing: Pick<Listing, "emoji" | "id">; size?: "sm" | "md" | "lg" }) {
-  const cls = {
-    sm: "h-14 w-14 text-3xl rounded-xl border-2",
-    md: "h-28 w-full text-6xl rounded-2xl border-[3px]",
-    lg: "h-56 w-full text-[7rem] rounded-3xl border-[3px]",
-  }[size];
-  return (
-    <div className={`flex shrink-0 items-center justify-center border-ink ${tileColor(listing.id)} ${cls}`} aria-hidden>
-      {listing.emoji}
-    </div>
-  );
-}
-
 /** 「ありません」の表示。中身のあるカードより目立たないよう、点線の枠にする */
-export function EmptyNote({ children, big = false }: { children: ReactNode; big?: boolean }) {
-  return (
-    <p className={`rounded-3xl border-[3px] border-dashed border-line bg-white/70 text-center font-bold text-ink-soft ${big ? "p-6 text-lg" : "p-4 text-sm"}`}>
-      {children}
-    </p>
-  );
+export function EmptyNote({ children }: { children: ReactNode }) {
+  return <p className="rounded-3xl border-[3px] border-dashed border-line bg-white/70 p-4 text-center text-sm font-bold text-ink-soft">{children}</p>;
 }
 
 export function ErrorText({ error }: { error: string | null }) {
@@ -78,199 +38,136 @@ export function ErrorText({ error }: { error: string | null }) {
   );
 }
 
-/** 見本の操作（保護者モードでだけ表示）：家庭の切り替えと、最初に戻す */
-export function DemoBar() {
-  const { state, session, setSession, reset } = useStore();
-  const router = useRouter();
+export function InfoText({ children }: { children: ReactNode }) {
+  return <p className="rounded-2xl border-[3px] border-sky-deep bg-sky-light p-3 text-sm font-bold">{children}</p>;
+}
+
+export function Loading() {
+  return <div className="flex min-h-[50dvh] items-center justify-center font-bold text-ink-soft">よみこみちゅう…</div>;
+}
+
+/** 入力欄と、その説明・エラー */
+export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 border-b-[3px] border-ink bg-ink px-3 py-2 text-xs text-white">
-      <span className="shrink-0 font-bold">見本の家庭</span>
-      <select
-        aria-label="見本の家庭を切り替える"
-        className="min-h-9 min-w-0 flex-1 rounded-lg bg-white px-2 text-ink"
-        value={session.familyId}
-        onChange={(e) => {
-          setSession({ familyId: e.target.value, mode: "parent" });
-          router.push("/parent/");
-        }}
-      >
-        {state.families.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.displayName}
-          </option>
-        ))}
-      </select>
-      <button
-        className="min-h-9 shrink-0 rounded-lg bg-white/20 px-3"
-        onClick={() => {
-          if (confirm("見本のデータを最初の状態に戻しますか？")) {
-            reset();
-            router.push("/parent/");
-          }
-        }}
-      >
-        最初に戻す
-      </button>
+    <label className="block">
+      <span className="font-extrabold">{label}</span>
+      {hint && <span className="mt-0.5 block text-xs text-ink-soft">{hint}</span>}
+      <span className="mt-1 block">{children}</span>
+      {error && <span className="mt-1 block text-sm font-bold text-cherry-deep">{error}</span>}
+    </label>
+  );
+}
+
+/** ログイン前の画面の枠 */
+export function GuestPage({ title, children, back = "/" }: { title: string; children: ReactNode; back?: string }) {
+  return (
+    <div className="bg-pop-dots min-h-dvh px-5 pb-12 pt-6">
+      <Link href={back} className="toy-btn text-sm">← もどる</Link>
+      <h1 className="mt-5 text-3xl font-extrabold">{title}</h1>
+      <div className="mt-5 space-y-4">{children}</div>
     </div>
   );
 }
 
-/** 保護者モードに戻るときの PIN の入力（FR-013, D-043）。見本では固定の PIN */
-export function ParentGate({ onClose }: { onClose: () => void }) {
-  const { session, setSession } = useStore();
-  const router = useRouter();
-  const [pin, setPin] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const press = (d: string) => {
-    setError(null);
-    const next = (pin + d).slice(0, 4);
-    setPin(next);
-    if (next.length === 4) {
-      if (next !== DEMO_PARENT_PIN) {
-        setError("PIN が違います");
-        setPin("");
-        return;
-      }
-      setSession({ familyId: session.familyId, mode: "parent" });
-      router.push("/parent/");
-    }
-  };
-
+/** 保護者の画面の枠（上に家庭の名前と「保護者」の印） */
+export function ParentPage({ title, household, children, back }: { title: string; household?: string; children: ReactNode; back?: string }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 sm:items-center" role="dialog" aria-modal aria-labelledby="gate-title">
-      <div className="toy-card w-full max-w-md rounded-b-none p-6 sm:rounded-b-3xl">
-        <h2 id="gate-title" className="text-xl font-extrabold">保護者の確認</h2>
-        <p className="mt-1 text-sm text-ink-soft">PIN を入力してください（見本では {DEMO_PARENT_PIN}）</p>
-        <div className="mt-4 flex justify-center gap-3" aria-label={`${pin.length}けた入力済み`}>
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={`h-5 w-5 rounded-full border-[3px] border-ink ${i < pin.length ? "bg-sky-deep" : "bg-white"}`} />
-          ))}
+    <div className="bg-pop-stripes min-h-dvh pb-12">
+      <header className="flex items-center justify-between border-b-[3px] border-ink bg-white px-4 py-3">
+        <div className="min-w-0">
+          <Logo />
+          {household && <p className="truncate text-sm font-bold text-ink-soft">{household}</p>}
         </div>
-        <div className="mt-3 min-h-6">
-          <ErrorText error={error} />
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-3">
-          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-            <button key={d} className="toy-btn text-2xl" onClick={() => press(d)}>
-              {d}
-            </button>
-          ))}
-          <button className="toy-btn text-sm" onClick={onClose}>
-            やめる
+        <span className="toy-sticker shrink-0 bg-sky-light">👪 保護者</span>
+      </header>
+      <main className="space-y-4 p-4">
+        {back && <Link href={back} className="toy-btn text-sm">← もどる</Link>}
+        <h1 className="text-2xl font-extrabold">{title}</h1>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/** 4桁の PIN を押して入れるボタン（保護者モードに入るとき。P-11） */
+export function PinPad({ length, onDigit, onBack, onCancel }: { length: number; onDigit: (d: string) => void; onBack: () => void; onCancel?: () => void }) {
+  return (
+    <div>
+      <div className="flex justify-center gap-3" aria-label={`${length}けた入力済み`}>
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className={`h-5 w-5 rounded-full border-[3px] border-ink ${i < length ? "bg-sky-deep" : "bg-white"}`} />
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-3">
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+          <button key={d} type="button" className="toy-btn text-2xl" onClick={() => onDigit(d)}>
+            {d}
           </button>
-          <button className="toy-btn text-2xl" onClick={() => press("0")}>
-            0
-          </button>
-          <button className="toy-btn text-sm" onClick={() => setPin(pin.slice(0, -1))} aria-label="1文字消す">
-            ⌫
-          </button>
-        </div>
+        ))}
+        {onCancel ? (
+          <button type="button" className="toy-btn text-sm" onClick={onCancel}>やめる</button>
+        ) : (
+          <span />
+        )}
+        <button type="button" className="toy-btn text-2xl" onClick={() => onDigit("0")}>0</button>
+        <button type="button" className="toy-btn text-sm" onClick={onBack} aria-label="1文字消す">⌫</button>
       </div>
     </div>
   );
 }
 
-const NAV = [
-  { href: "/child/", label: "さがす", icon: "🔍", color: "bg-sky" },
-  { href: "/child/favorites/", label: "すき", icon: "💛", color: "bg-sun" },
-  { href: "/child/inbox/", label: "とどいた", icon: "📮", color: "bg-cherry-light" },
-  { href: "/child/mine/", label: "わたしの", icon: "🎁", color: "bg-leaf-light" },
-];
-
-const LONG_PRESS_MS = 1000;
-
-/** 保護者モードに戻るボタン。子供がうっかり押さないよう、1秒の長押しで PIN の入力を出す（D-044） */
-function ParentButton({ onOpen }: { onOpen: () => void }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [pressing, setPressing] = useState(false);
-  const start = () => {
-    setPressing(true);
-    timer.current = setTimeout(() => {
-      setPressing(false);
-      onOpen();
-    }, LONG_PRESS_MS);
-  };
-  const stop = () => {
-    setPressing(false);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  };
+/** 復旧コードを見せる（D-051）。この画面でしか見られないことを伝え、控えたことを確かめる */
+export function RecoveryCodeCard({ code, onDone, doneLabel }: { code: string; onDone: () => void; doneLabel: string }) {
   return (
-    <button
-      aria-label="おうちのひと（1びょう ながおし）"
-      title="おうちのひと（ながおし）"
-      className={`relative flex h-11 w-11 select-none items-center justify-center overflow-hidden rounded-full border-2 border-ink/40 bg-white/60 text-lg`}
-      onPointerDown={start}
-      onPointerUp={stop}
-      onPointerLeave={stop}
-      onPointerCancel={stop}
-      onContextMenu={(e) => e.preventDefault()}
-      onKeyDown={(e) => {
-        // キーボードでは Enter を押し続けると同じ扱いにする
-        if ((e.key === "Enter" || e.key === " ") && !e.repeat) start();
-      }}
-      onKeyUp={stop}
-    >
-      {/* 長押しの進み具合 */}
-      <span
-        aria-hidden
-        className="toy-press-fill absolute inset-x-0 bottom-0 bg-sun"
-        style={{ height: pressing ? "100%" : "0%", transition: pressing ? `height ${LONG_PRESS_MS}ms linear` : "none" }}
-      />
-      <span className="relative">🔒</span>
-    </button>
-  );
-}
-
-/** 子供モードの共通の枠。上に子供の名前と保護者に戻るボタン、下にナビゲーション */
-export function ChildShell({ active, children, badge = 0 }: { active: string; children: ReactNode; badge?: number }) {
-  const { state, session } = useStore();
-  const [gate, setGate] = useState(false);
-  const child = state.children.find((c) => c.id === session.childId);
-  return (
-    <div className="bg-pop-dots flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b-[3px] border-ink bg-sky px-4 py-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full border-[3px] border-ink bg-white text-3xl">{child?.avatar}</span>
-          <span className="text-xl font-extrabold">{child?.nickname}</span>
-        </div>
-        <ParentButton onOpen={() => setGate(true)} />
-      </header>
-      <main className="flex-1 p-4 pb-32">{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 mx-auto grid max-w-md grid-cols-4 gap-1 border-t-[3px] border-ink bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        {NAV.map((n) => {
-          const on = active === n.href;
-          return (
-            <Link
-              key={n.href}
-              href={n.href}
-              aria-current={on ? "page" : undefined}
-              className={`relative flex min-h-16 flex-col items-center justify-center rounded-2xl text-sm font-bold ${on ? `${n.color} border-[3px] border-ink` : "text-ink-soft"}`}
-            >
-              <span className="text-3xl leading-none">{n.icon}</span>
-              {n.label}
-              {n.href === "/child/inbox/" && badge > 0 && (
-                <span className="absolute -top-1 right-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-cherry text-sm font-extrabold text-white">
-                  {badge}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-      {gate && <ParentGate onClose={() => setGate(false)} />}
+    <div className="toy-card space-y-3 p-5">
+      <p className="font-extrabold">🔑 復旧コード</p>
+      <p className="text-sm">
+        パスキーの入ったスマホをなくしたときに、このコードとメールアドレスでログインし直します。
+        <strong>この画面でしか見られません。</strong>紙に書くか、パスワードの管理アプリに保存してください。
+      </p>
+      <p className="select-all rounded-2xl border-[3px] border-ink bg-sun-light p-3 text-center font-mono text-xl font-extrabold tracking-wider" translate="no">
+        {code}
+      </p>
+      <CopyButton text={code} />
+      <ConfirmAndGo label={doneLabel} onDone={onDone} />
     </div>
   );
 }
 
-/** 子供の画面で、返事が必要な申請の数（「とどいた」のバッジ） */
-export function useInboxCount(): number {
-  const { state, session } = useStore();
-  return state.exchanges.filter((e) => e.partnerChildId === session.childId && e.status === "pending_partner_child").length;
+function CopyButton({ text }: { text: string }) {
+  return (
+    <button
+      type="button"
+      className="toy-btn w-full text-sm"
+      onClick={async (e) => {
+        const b = e.currentTarget;
+        try {
+          await navigator.clipboard.writeText(text);
+          b.textContent = "コピーしました";
+        } catch {
+          b.textContent = "コピーできませんでした。長押しで選んでください";
+        }
+      }}
+    >
+      コピーする
+    </button>
+  );
 }
 
-/** 子供の画面の見出し */
-export function ChildTitle({ children }: { children: ReactNode }) {
-  return <h1 className="inline-block rounded-2xl border-[3px] border-ink bg-white px-4 py-1 text-2xl font-extrabold shadow-[3px_3px_0_var(--color-ink)]">{children}</h1>;
+function ConfirmAndGo({ label, onDone }: { label: string; onDone: () => void }) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onDone();
+      }}
+      className="space-y-3"
+    >
+      <label className="flex items-start gap-2 text-sm font-bold">
+        <input type="checkbox" required className="mt-0.5 h-5 w-5" />
+        復旧コードを控えました
+      </label>
+      <button className="toy-btn toy-btn-lg toy-btn-blue w-full">{label}</button>
+    </form>
+  );
 }

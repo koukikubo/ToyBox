@@ -16,8 +16,8 @@ import {
   sendMessage,
   type ExchangeAction,
 } from "@toy/shared";
-import { useStore } from "@/lib/store";
-import { DemoBar, ErrorText, ToyEmoji, useRequireMode } from "@/components/ui";
+import { useStore } from "@/lib/demo-store";
+import { DemoBar, ErrorText, ToyEmoji, useRequireMode } from "@/components/demo/ui";
 
 const ACTION_LABEL: Partial<Record<ExchangeAction, string>> = {
   own_parent_approve: "承認して相手に送る",
@@ -48,7 +48,7 @@ function Detail() {
       <div className="p-6">
         <div className="toy-card p-6 text-center">
           <p className="font-bold">この交換は表示できません。</p>
-          <Link href="/parent/" className="toy-btn mt-4 w-full">戻る</Link>
+          <Link href="/demo/parent/" className="toy-btn mt-4 w-full">戻る</Link>
         </div>
       </div>
     );
@@ -99,7 +99,7 @@ function Detail() {
     <div className="bg-pop-stripes min-h-dvh">
       <DemoBar />
       <main className="px-4 pb-10 pt-4">
-        <Link href="/parent/" className="toy-btn text-sm">← ホーム</Link>
+        <Link href="/demo/parent/" className="toy-btn text-sm">← ホーム</Link>
         <section className="toy-card mt-4 p-4">
           <h1 className="text-xl font-extrabold">交換の詳細</h1>
           <p className="mt-2"><span className="toy-sticker bg-sun text-sm">{exchangeStatusLabel[ex.status]}</span></p>

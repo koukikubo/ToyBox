@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { Logo } from "@/components/ui";
-import { useStore } from "@/lib/store";
+import { useAccount } from "@/lib/account";
+import { childMode } from "@/lib/api";
+import { isConfigured } from "@/lib/config";
 
 // G-01 ようこそ（12 §3.1）。見本で試すか、登録・ログインに進む
 const PROMISES = [
@@ -12,7 +16,15 @@ const PROMISES = [
 ];
 
 export default function Welcome() {
-  const { session } = useStore();
+  const { state } = useAccount();
+  const router = useRouter();
+
+  // ログイン済みなら、前に使っていたモードの画面に進む
+  useEffect(() => {
+    if (state.status === "ready") router.replace(state.me.mode === "child" && childMode.get() ? "/child/" : "/parent/");
+    if (state.status === "registering") router.replace("/signup/household/");
+  }, [state, router]);
+
   return (
     <div className="bg-pop-dots min-h-dvh px-5 pb-12 pt-10">
       <div className="text-center">
@@ -34,15 +46,15 @@ export default function Welcome() {
       </ul>
 
       <div className="mt-8 grid gap-3">
-        <Link href={session.mode === "child" ? "/child/" : "/parent/"} className="toy-btn toy-btn-lg toy-btn-red">
-          見本で試してみる
-        </Link>
-        <button className="toy-btn" disabled title="本番で使えます">
-          招待コードで登録（準備中）
-        </button>
-        <button className="toy-btn" disabled title="本番で使えます">
-          ログイン（準備中）
-        </button>
+        <Link href="/demo/" className="toy-btn toy-btn-lg toy-btn-red">見本で試してみる</Link>
+        {isConfigured ? (
+          <>
+            <Link href="/login/" className="toy-btn toy-btn-lg toy-btn-blue">ログイン</Link>
+            <Link href="/signup/" className="toy-btn">招待コードで登録</Link>
+          </>
+        ) : (
+          <p className="text-center text-sm font-bold text-ink-soft">登録とログインは準備中です</p>
+        )}
         <p className="text-center text-xs text-ink-soft">登録には、すでに使っている家庭からの招待コードが必要です。</p>
       </div>
     </div>

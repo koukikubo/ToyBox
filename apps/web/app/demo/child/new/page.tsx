@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CATEGORIES, conditionLabel, createListingRequest, LISTING_CHECKLIST, type ToyCondition } from "@toy/shared";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/demo-store";
 import { CATEGORY_ICON, CONDITION_ICON } from "@/lib/icons";
-import { ChildShell, ChildTitle, ErrorText, useInboxCount, useRequireMode } from "@/components/ui";
+import { ChildShell, ChildTitle, ErrorText, useInboxCount, useRequireMode } from "@/components/demo/ui";
 
 // プロトタイプでは写真の代わりに絵文字を選ぶ（本番は写真。FR-020, FR-023）
 const EMOJIS = ["🚗", "🚒", "🚂", "✈️", "🚀", "🧸", "🐶", "🦖", "🧱", "🧩", "🎲", "🪀", "🍳", "🎨", "⚽", "🎹"];
@@ -59,12 +59,12 @@ export default function NewListing() {
 
   if (done) {
     return (
-      <ChildShell active="/child/mine/" badge={badge}>
+      <ChildShell active="/demo/child/mine/" badge={badge}>
         <div className="toy-card mt-8 p-6 text-center">
           <p className="text-7xl">{emoji}</p>
           <p className="mt-4 text-2xl font-extrabold">おうちのひとに みてもらおう</p>
           <p className="mt-2 text-lg text-ink-soft">おうちのひとが いいよって いったら、みんなに みえるよ</p>
-          <Link href="/child/mine/" className="toy-btn toy-btn-lg toy-btn-yellow mt-6 w-full">
+          <Link href="/demo/child/mine/" className="toy-btn toy-btn-lg toy-btn-yellow mt-6 w-full">
             わたしの おもちゃへ
           </Link>
         </div>
@@ -76,10 +76,10 @@ export default function NewListing() {
     `min-h-16 rounded-2xl border-[3px] p-3 text-lg font-bold ${selected ? "border-ink bg-sun shadow-[0_3px_0_var(--color-ink)]" : "border-ink/20 bg-white"}`;
 
   return (
-    <ChildShell active="/child/mine/" badge={badge}>
+    <ChildShell active="/demo/child/mine/" badge={badge}>
       <div className="flex items-center justify-between">
         {step === 0 ? (
-          <Link href="/child/mine/" className="toy-btn">← やめる</Link>
+          <Link href="/demo/child/mine/" className="toy-btn">← やめる</Link>
         ) : (
           <button onClick={() => { setError(null); setStep(step - 1); }} className="toy-btn">← もどる</button>
         )}

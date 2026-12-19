@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { listingStatusChildLabel, type ListingStatus } from "@toy/shared";
-import { useStore } from "@/lib/store";
-import { ChildShell, ChildTitle, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
+import { useStore } from "@/lib/demo-store";
+import { ChildShell, ChildTitle, ToyEmoji, useInboxCount, useRequireMode } from "@/components/demo/ui";
 
 const STATUS_COLOR: Partial<Record<ListingStatus, string>> = {
   pending_approval: "bg-sun",
@@ -20,9 +20,9 @@ export default function Mine() {
   if (!ok) return null;
   const mine = state.listings.filter((l) => l.childId === session.childId && l.status !== "withdrawn");
   return (
-    <ChildShell active="/child/mine/" badge={badge}>
+    <ChildShell active="/demo/child/mine/" badge={badge}>
       <ChildTitle>🎁 わたしの おもちゃ</ChildTitle>
-      <Link href="/child/new/" className="toy-btn toy-btn-lg toy-btn-green mt-4 w-full">
+      <Link href="/demo/child/new/" className="toy-btn toy-btn-lg toy-btn-green mt-4 w-full">
         ➕ おもちゃを だす
       </Link>
       <ul className="mt-5 grid grid-cols-2 gap-4">

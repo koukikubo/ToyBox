@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { applyExchangeAction, exchangeStatusChildLabel, isActive, type Exchange } from "@toy/shared";
-import { useStore } from "@/lib/store";
-import { ChildShell, ChildTitle, EmptyNote, ErrorText, useInboxCount, useRequireMode } from "@/components/ui";
+import { useStore } from "@/lib/demo-store";
+import { ChildShell, ChildTitle, EmptyNote, ErrorText, useInboxCount, useRequireMode } from "@/components/demo/ui";
 
 function Toys({ ids }: { ids: string[] }) {
   const { state } = useStore();
@@ -78,7 +78,7 @@ export default function Inbox() {
     .sort((a, b) => Number(isActive(b.status)) - Number(isActive(a.status)));
 
   return (
-    <ChildShell active="/child/inbox/" badge={badge}>
+    <ChildShell active="/demo/child/inbox/" badge={badge}>
       <ChildTitle>📮 とどいた</ChildTitle>
       {notice && (
         <p role="status" className="toy-card mt-4 bg-sun-light p-4 text-center text-xl font-extrabold">
