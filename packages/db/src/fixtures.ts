@@ -1,4 +1,7 @@
-import type pg from "pg";
+/** pg の Pool と Client のどちらでも使えるように、query だけを求める */
+export type Queryable = {
+  query<R extends Record<string, unknown> = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[]; rowCount: number | null }>;
+};
 
 /**
  * テストのデータを作る（13 §5：テストごとにコードで作る。本物の人の情報は使わない）。
@@ -9,7 +12,7 @@ export class Fixtures {
   private regionId?: string;
   private categoryId?: string;
 
-  constructor(private readonly db: pg.Pool) {}
+  constructor(private readonly db: Queryable) {}
 
   private next() {
     this.n += 1;
@@ -18,14 +21,19 @@ export class Fixtures {
 
   async region(): Promise<string> {
     this.regionId ??= (
-      await this.db.query<{ id: string }>("insert into app.regions (name) values ('テスト地区') returning id")
+      await this.db.query<{ id: string }>(
+        // 同じ DB を複数のテストで使っても重ならないよう、あれば使い回す
+        "insert into app.regions (name) values ('テスト地区') on conflict (name) do update set name = excluded.name returning id",
+      )
     ).rows[0].id;
     return this.regionId;
   }
 
   async category(): Promise<string> {
     this.categoryId ??= (
-      await this.db.query<{ id: string }>("insert into app.categories (name) values ('のりもの') returning id")
+      await this.db.query<{ id: string }>(
+        "insert into app.categories (name) values ('のりもの') on conflict (name) do update set name = excluded.name returning id",
+      )
     ).rows[0].id;
     return this.categoryId;
   }
@@ -43,6 +51,15 @@ export class Fixtures {
     const { rows } = await this.db.query<{ id: string }>(
       "insert into app.child_profiles (household_id, nickname, birth_month, avatar) values ($1, $2, '2019-04-01', 'lion') returning id",
       [householdId, `子${this.next()}`],
+    );
+    return rows[0].id;
+  }
+
+  /** 保護者（Supabase Auth の利用者 ID と、PIN のハッシュ） */
+  async guardian(householdId: string, authUserId: string, pinHash: string | null = null): Promise<string> {
+    const { rows } = await this.db.query<{ id: string }>(
+      "insert into app.guardians (household_id, auth_user_id, pin_hash) values ($1, $2, $3) returning id",
+      [householdId, authUserId, pinHash],
     );
     return rows[0].id;
   }

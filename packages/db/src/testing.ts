@@ -19,6 +19,8 @@ export type TestDb = {
   admin: pg.Pool;
   /** API のロール（toy_api）。本番の API と同じ権限 */
   api: pg.Pool;
+  /** 接続先（API のテストで Hyperdrive の代わりに使う） */
+  urls: { admin: string; api: string };
   close: () => Promise<void>;
 };
 
@@ -33,6 +35,10 @@ export async function createTestDb(): Promise<TestDb> {
   }
 
   const adminUrl = withDatabase(ADMIN_URL, name);
+  // ロールはクラスター全体で共有されるため、同時に作ると衝突する。準備の間は1つずつにする
+  const lock = new pg.Client({ connectionString: ADMIN_URL });
+  await lock.connect();
+  await lock.query("select pg_advisory_lock(727001)");
   const setup = new pg.Client({ connectionString: adminUrl });
   await setup.connect();
   try {
@@ -46,6 +52,7 @@ export async function createTestDb(): Promise<TestDb> {
     await setup.query(`alter role toy_api with login password '${TEST_API_PASSWORD}'`);
   } finally {
     await setup.end();
+    await lock.end(); // 接続を閉じると、ロックも外れる
   }
 
   const admin = new pg.Pool({ connectionString: adminUrl, max: 4 });
@@ -57,6 +64,7 @@ export async function createTestDb(): Promise<TestDb> {
   return {
     admin,
     api,
+    urls: { admin: adminUrl, api: apiUrl.toString() },
     close: async () => {
       await api.end();
       await admin.end();

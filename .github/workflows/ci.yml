@@ -13,6 +13,8 @@ jobs:
   check:
     name: 型・業務ルール・画面のビルド
     runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,7 +27,7 @@ jobs:
       - run: npm run build
 
   db:
-    name: DB（PostgreSQL 17）
+    name: DB と API（PostgreSQL 17、Workers）
     runs-on: ubuntu-latest
     # 使い捨ての PostgreSQL 17（13 §5、T-03）。パスワードはこの CI の中だけで使う値
     services:
@@ -42,6 +44,8 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      # wrangler の利用状況の送信を止める
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

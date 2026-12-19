@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { establishExchange, type EstablishResult } from "../src";
-import { createTestDb, type TestDb } from "./helpers";
-import { Fixtures } from "./fixtures";
+import { createTestDb, type TestDb } from "../src/testing";
+import { Fixtures } from "../src/fixtures";
 
 let db: TestDb;
 let f: Fixtures;

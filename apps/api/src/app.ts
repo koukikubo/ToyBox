@@ -1,0 +1,319 @@
+import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { cors } from "hono/cors";
+import pg from "pg";
+import { z } from "zod";
+import { verifyAccessToken, type AuthClaims } from "./auth";
+import type { Env } from "./env";
+import { ApiError, errors } from "./errors";
+import { hashPin, issueParentKey, readParentKey, verifyPin } from "./parent-key";
+
+/** 保護者モードの鍵の期限：最後の操作から30分（D-043） */
+export const PARENT_MODE_MINUTES = 30;
+/** PIN を続けて間違えてよい回数。これに達したらパスワードでのログインが必要（D-043） */
+export const PIN_MAX_FAILURES = 5;
+/** パスワードでログインした直後とみなす時間（案。工程13の確認事項） */
+export const AFTER_LOGIN_SECONDS = 5 * 60;
+
+/**
+ * 操作する人（11 §4.1）
+ * - public：ログイン不要
+ * - either：ログインのトークンだけ（保護者・子供どちらでも）
+ * - parent：トークン＋保護者モードの鍵
+ * - child：トークン＋子供の ID（保護者モードの鍵があるときは拒否。D-025）
+ */
+export type Who = "public" | "either" | "parent" | "child";
+
+export type Session = {
+  claims: AuthClaims;
+  guardianId: string;
+  householdId: string;
+  householdStatus: string;
+  isParentMode: boolean;
+  /** 子供モードの操作のときの子供 */
+  childId?: string;
+};
+
+type Vars = { db: pg.Client; now: Date; session: Session };
+export type AppEnv = { Bindings: Env; Variables: Vars };
+type Ctx = Context<AppEnv>;
+
+export type RouteSpec = {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  who: Who;
+  /** 停止中・退会した家庭でも呼べる（自分の状態を知るため） */
+  allowInactive?: boolean;
+  handler: (c: Ctx) => Promise<Response>;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const pinSchema = z.string().regex(/^\d{4}$/, "4桁の数字にしてください");
+
+// ---------------------------------------------------------------
+// エンドポイントの一覧（11 §5）。認可のテストはこの表から作る（13 §4.3）。
+// ここに書いたものだけが登録されるので、表への書き忘れは起きない。
+// ---------------------------------------------------------------
+
+export const ROUTES: RouteSpec[] = [
+  { method: "GET", path: "/v1/regions", who: "public", handler: listRegions },
+  { method: "GET", path: "/v1/me", who: "either", allowInactive: true, handler: getMe },
+  { method: "PUT", path: "/v1/me/pin", who: "parent", handler: changePin },
+  { method: "POST", path: "/v1/parent-mode", who: "either", handler: enterParentMode },
+  { method: "DELETE", path: "/v1/parent-mode", who: "parent", handler: leaveParentMode },
+  { method: "GET", path: "/v1/children", who: "either", handler: listChildren },
+];
+
+export function createApp(routes: RouteSpec[] = ROUTES) {
+  const app = new Hono<AppEnv>();
+
+  app.use("/v1/*", (c, next) =>
+    cors({
+      origin: c.env.ALLOWED_ORIGIN,
+      allowHeaders: ["Authorization", "Content-Type", "X-Parent-Mode", "X-Child-Id", "Idempotency-Key"],
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      maxAge: 600,
+    })(c, next),
+  );
+  app.use("/v1/*", withDb);
+
+  for (const spec of routes) {
+    app.on(spec.method, spec.path, authorize(spec), spec.handler);
+  }
+
+  app.notFound(() => {
+    throw errors.notFound();
+  });
+  app.onError((err, c) => {
+    if (err instanceof ApiError) {
+      return c.json({ error: { code: err.code, message: err.message, ...(err.fields && { fields: err.fields }) } }, err.status);
+    }
+    // 内部の情報（DB のエラーの文言、入力の値）は返さない。ログにも本文は出さない（NFR-SE-10）
+    console.error("unhandled_error", err instanceof Error ? err.name : typeof err);
+    return c.json({ error: { code: "internal_error", message: "うまくいきませんでした。時間をおいて試してください" } }, 500);
+  });
+  return app;
+}
+
+/** 要求ごとに DB に1本つなぎ、終わったら閉じる（Hyperdrive がプールする） */
+const withDb: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const db = new pg.Client({ connectionString: c.env.HYPERDRIVE.connectionString });
+  await db.connect();
+  c.set("db", db);
+  c.set("now", new Date());
+  try {
+    await next();
+  } finally {
+    // 閉じた後に、ソケットの読み取りが「閉じている」というエラーを出すことがある（pg-cloudflare）。
+    // 終わった接続のエラーなので、受け止めて捨てる
+    db.on("error", () => {});
+    // 応答を待たせないよう、閉じるのは応答の後に行う
+    c.executionCtx.waitUntil(db.end());
+  }
+};
+
+/** 認可（11 §4.2）。誰が呼べるかを、サーバー側で確かめる（NFR-SE-02, 03） */
+function authorize(spec: RouteSpec): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    if (spec.who === "public") return next();
+    const db = c.var.db;
+    const now = c.var.now;
+
+    const token = /^Bearer (.+)$/.exec(c.req.header("Authorization") ?? "")?.[1];
+    const claims = token ? await verifyAccessToken(c.env, token) : null;
+    if (!claims || !UUID.test(claims.sub)) throw errors.unauthenticated();
+
+    const g = await db.query<{ id: string; household_id: string; status: string }>(
+      `select g.id, g.household_id, h.status
+         from app.guardians g join app.households h on h.id = g.household_id
+        where g.auth_user_id = $1`,
+      [claims.sub],
+    );
+    const guardian = g.rows[0];
+    if (!guardian) throw errors.notRegistered();
+    if (guardian.status !== "active" && !spec.allowInactive) throw errors.householdInactive();
+
+    const isParentMode = await touchParentKey(c, guardian.id, now);
+    const session: Session = {
+      claims,
+      guardianId: guardian.id,
+      householdId: guardian.household_id,
+      householdStatus: guardian.status,
+      isParentMode,
+    };
+
+    if (spec.who === "parent" && !isParentMode) throw errors.parentModeRequired();
+    if (spec.who === "child") {
+      if (isParentMode) throw errors.childModeRequired();
+      const childId = c.req.header("X-Child-Id") ?? "";
+      const child = UUID.test(childId)
+        ? await db.query("select 1 from app.child_profiles where id = $1 and household_id = $2 and status = 'active'", [
+            childId,
+            guardian.household_id,
+          ])
+        : { rowCount: 0 };
+      if (child.rowCount !== 1) throw errors.childInvalid();
+      session.childId = childId;
+    }
+
+    c.set("session", session);
+    return next();
+  };
+}
+
+/**
+ * 保護者モードの鍵が有効なら、期限を「今から30分」に延ばして true を返す。
+ * 署名を先に確かめ、偽物の鍵では DB を見ない。
+ */
+async function touchParentKey(c: Ctx, guardianId: string, now: Date): Promise<boolean> {
+  const key = c.req.header("X-Parent-Mode");
+  if (!key) return false;
+  const sessionId = await readParentKey(c.env.PARENT_MODE_SECRET, key);
+  if (!sessionId) return false;
+  const r = await c.var.db.query(
+    `update app.guardians set parent_mode_expires_at = $3
+      where id = $1 and parent_mode_session_id = $2 and parent_mode_expires_at > $4`,
+    [guardianId, sessionId, addMinutes(now, PARENT_MODE_MINUTES), now],
+  );
+  return r.rowCount === 1;
+}
+
+function addMinutes(d: Date, minutes: number) {
+  return new Date(d.getTime() + minutes * 60_000);
+}
+
+async function readJson<T>(c: Ctx, schema: z.ZodType<T>): Promise<T> {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    throw errors.invalid({ body: "JSON で送ってください" });
+  }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    const fields: Record<string, string> = {};
+    for (const issue of parsed.error.issues) fields[issue.path.join(".") || "body"] = issue.message;
+    throw errors.invalid(fields);
+  }
+  return parsed.data;
+}
+
+// ---------------------------------------------------------------
+// 処理
+// ---------------------------------------------------------------
+
+async function listRegions(c: Ctx) {
+  const { rows } = await c.var.db.query<{ id: string; name: string }>(
+    "select id, name from app.regions where is_active order by name",
+  );
+  return c.json({ items: rows });
+}
+
+async function childrenOf(db: pg.Client, householdId: string) {
+  const { rows } = await db.query<{ id: string; nickname: string; avatar: string; birth_month: string | null }>(
+    `select id, nickname, avatar, to_char(birth_month, 'YYYY-MM') as birth_month
+       from app.child_profiles where household_id = $1 and status = 'active' order by created_at, id`,
+    [householdId],
+  );
+  return rows.map((r) => ({ id: r.id, nickname: r.nickname, avatar: r.avatar, birthMonth: r.birth_month }));
+}
+
+async function getMe(c: Ctx) {
+  const s = c.var.session;
+  const { rows } = await c.var.db.query<{ display_name: string; exchange_restricted_at: Date | null }>(
+    "select display_name, exchange_restricted_at from app.households where id = $1",
+    [s.householdId],
+  );
+  return c.json({
+    household: {
+      id: s.householdId,
+      displayName: rows[0].display_name,
+      status: s.householdStatus,
+      exchangeRestricted: rows[0].exchange_restricted_at !== null,
+    },
+    mode: s.isParentMode ? "parent" : "child",
+    children: await childrenOf(c.var.db, s.householdId),
+  });
+}
+
+async function listChildren(c: Ctx) {
+  return c.json({ items: await childrenOf(c.var.db, c.var.session.householdId) });
+}
+
+const enterSchema = z.union([z.object({ pin: pinSchema }), z.object({ afterLogin: z.literal(true) })]);
+
+/** 保護者モードに入る（11 §2.4）。PIN か、パスワードでログインした直後であること */
+async function enterParentMode(c: Ctx) {
+  const input = await readJson(c, enterSchema);
+  const { db, now, session } = c.var;
+
+  await db.query("begin");
+  let outcome: { key: string } | ApiError;
+  try {
+    const { rows } = await db.query<{ pin_hash: string | null; pin_failed_count: number }>(
+      "select pin_hash, pin_failed_count from app.guardians where id = $1 for update",
+      [session.guardianId],
+    );
+    const g = rows[0];
+    if ("afterLogin" in input) {
+      outcome = isRecentPasswordLogin(session.claims, now) ? await issue(c) : errors.recentLoginRequired();
+    } else if (g.pin_failed_count >= PIN_MAX_FAILURES) {
+      outcome = errors.pinLocked();
+    } else if (g.pin_hash && (await verifyPin(c.env.PARENT_MODE_SECRET, session.guardianId, input.pin, g.pin_hash))) {
+      outcome = await issue(c);
+    } else {
+      const failed = g.pin_failed_count + 1;
+      await db.query("update app.guardians set pin_failed_count = $2, updated_at = $3 where id = $1", [
+        session.guardianId,
+        failed,
+        now,
+      ]);
+      outcome = failed >= PIN_MAX_FAILURES ? errors.pinLocked() : errors.pinIncorrect();
+    }
+    await db.query("commit");
+  } catch (e) {
+    await db.query("rollback");
+    throw e;
+  }
+  if (outcome instanceof ApiError) throw outcome;
+  return c.json({ parentModeKey: outcome.key, expiresInMinutes: PARENT_MODE_MINUTES });
+}
+
+/** 新しい鍵を発行する。前の鍵は無効になる（有効な鍵は1つだけ）。PIN の失敗の回数も戻す */
+async function issue(c: Ctx): Promise<{ key: string }> {
+  const sessionId = crypto.randomUUID();
+  await c.var.db.query(
+    `update app.guardians
+        set parent_mode_session_id = $2, parent_mode_expires_at = $3, pin_failed_count = 0, updated_at = $4
+      where id = $1`,
+    [c.var.session.guardianId, sessionId, addMinutes(c.var.now, PARENT_MODE_MINUTES), c.var.now],
+  );
+  return { key: await issueParentKey(c.env.PARENT_MODE_SECRET, sessionId) };
+}
+
+/** パスワードでログインした直後か（トークンの amr の時刻で判定。amr がなければ false） */
+function isRecentPasswordLogin(claims: AuthClaims, now: Date): boolean {
+  const password = claims.amr?.find((a) => a.method === "password");
+  if (!password) return false;
+  const elapsed = now.getTime() / 1000 - password.timestamp;
+  return elapsed >= -60 && elapsed <= AFTER_LOGIN_SECONDS;
+}
+
+/** 子供モードに切り替える。鍵をサーバー側で無効にする（11 §2.4） */
+async function leaveParentMode(c: Ctx) {
+  await c.var.db.query(
+    `update app.guardians set parent_mode_session_id = null, parent_mode_expires_at = null, updated_at = $2
+      where id = $1`,
+    [c.var.session.guardianId, c.var.now],
+  );
+  return c.body(null, 204);
+}
+
+async function changePin(c: Ctx) {
+  const { pin } = await readJson(c, z.object({ pin: pinSchema }));
+  const s = c.var.session;
+  await c.var.db.query(
+    "update app.guardians set pin_hash = $2, pin_failed_count = 0, updated_at = $3 where id = $1",
+    [s.guardianId, await hashPin(c.env.PARENT_MODE_SECRET, s.guardianId, pin), c.var.now],
+  );
+  return c.body(null, 204);
+}

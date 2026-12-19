@@ -1,0 +1,26 @@
+{
+  "name": "@toy/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "wrangler types >/dev/null && vitest run",
+    "typecheck": "wrangler types >/dev/null && tsc --noEmit"
+  },
+  "dependencies": {
+    "@toy/db": "*",
+    "@toy/shared": "*",
+    "hono": "^5.0.3",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  }
+}

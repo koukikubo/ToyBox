@@ -6,7 +6,7 @@
     "dev": "npm run dev -w @toy/web",
     "build": "npm run build -w @toy/web",
     "test": "npm test -w @toy/shared",
-    "test:db": "npm test -w @toy/db",
-    "typecheck": "npm run typecheck -w @toy/shared && npm run typecheck -w @toy/db && npm run typecheck -w @toy/web"
+    "test:db": "npm test -w @toy/db && npm test -w @toy/api",
+    "typecheck": "npm run typecheck -w @toy/shared && npm run typecheck -w @toy/db && npm run typecheck -w @toy/api && npm run typecheck -w @toy/web"
   }
 }
