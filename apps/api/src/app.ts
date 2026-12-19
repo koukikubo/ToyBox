@@ -9,6 +9,7 @@ import { hashPin, issueParentKey, readParentKey, verifyPin } from "./parent-key"
 import { addMinutes, pinSchema, readJson, type AppEnv, type Ctx, type RouteSpec, type Session } from "./context";
 import { createHousehold, startSignup } from "./signup";
 import { recoverAccount } from "./recovery";
+import { createChild, createInvitation, deleteChild, listAvatars, listInvitations, updateChild, withdraw } from "./account";
 import { getExchange, listExchanges, listMessages, performAction, requestExchange, sendMessage } from "./exchanges";
 import { createReport } from "./reports";
 import { listNotifications, markNotificationsRead, unreadCount } from "./notifications";
@@ -57,6 +58,14 @@ export const ROUTES: RouteSpec[] = [
   { method: "POST", path: "/v1/parent-mode", who: "either", handler: enterParentMode },
   { method: "DELETE", path: "/v1/parent-mode", who: "parent", handler: leaveParentMode },
   { method: "GET", path: "/v1/children", who: "either", handler: listChildren },
+  // 子供・招待コード・退会（11 §5.1, §5.2、D-053）
+  { method: "POST", path: "/v1/children", who: "parent", handler: createChild },
+  { method: "PATCH", path: "/v1/children/:id", who: "parent", handler: updateChild },
+  { method: "DELETE", path: "/v1/children/:id", who: "parent", handler: deleteChild },
+  { method: "GET", path: "/v1/avatars", who: "public", handler: listAvatars },
+  { method: "GET", path: "/v1/invitations", who: "parent", handler: listInvitations },
+  { method: "POST", path: "/v1/invitations", who: "parent", handler: createInvitation },
+  { method: "DELETE", path: "/v1/me", who: "parent", handler: withdraw },
   // 出品と探す（11 §5.3）
   { method: "GET", path: "/v1/categories", who: "either", handler: listCategories },
   { method: "GET", path: "/v1/prohibited-items", who: "either", handler: listProhibitedItems },
@@ -263,13 +272,14 @@ async function enterParentMode(c: Ctx) {
   await db.query("begin");
   let outcome: { key: string } | ApiError;
   try {
-    const { rows } = await db.query<{ pin_hash: string | null; pin_failed_count: number }>(
-      "select pin_hash, pin_failed_count from app.guardians where id = $1 for update",
+    const { rows } = await db.query<{ pin_hash: string | null; pin_failed_count: number; parent_mode_left_at: Date | null }>(
+      "select pin_hash, pin_failed_count, parent_mode_left_at from app.guardians where id = $1 for update",
       [session.guardianId],
     );
     const g = rows[0];
     if ("afterLogin" in input) {
-      outcome = isRecentPasskeyLogin(session.claims, now) ? await issue(c) : errors.recentLoginRequired();
+      // 子供モードへ切り替えたあとは、そのあとにパスキーでログインし直さないかぎり PIN が必要（D-054）
+      outcome = isRecentPasskeyLogin(session.claims, now, g.parent_mode_left_at) ? await issue(c) : errors.recentLoginRequired();
     } else if (g.pin_failed_count >= PIN_MAX_FAILURES) {
       outcome = errors.pinLocked();
     } else if (g.pin_hash && (await verifyPin(c.env.PARENT_MODE_SECRET, session.guardianId, input.pin, g.pin_hash))) {
@@ -309,9 +319,10 @@ async function issue(c: Ctx): Promise<{ key: string }> {
  * Supabase Auth はパスキーでのログインを amr の "passkey" で表す（supabase/auth の internal/models/factor.go）。
  * 登録や復旧の1回だけのトークンでのログインは含めない（その後にパスキーでログインし直してもらう）
  */
-function isRecentPasskeyLogin(claims: AuthClaims, now: Date): boolean {
+function isRecentPasskeyLogin(claims: AuthClaims, now: Date, leftAt: Date | null): boolean {
   const passkey = claims.amr?.find((a) => a.method === "passkey");
   if (!passkey) return false;
+  if (leftAt && passkey.timestamp * 1000 <= leftAt.getTime()) return false;
   const elapsed = now.getTime() / 1000 - passkey.timestamp;
   return elapsed >= -60 && elapsed <= AFTER_LOGIN_SECONDS;
 }
@@ -319,7 +330,8 @@ function isRecentPasskeyLogin(claims: AuthClaims, now: Date): boolean {
 /** 子供モードに切り替える。鍵をサーバー側で無効にする（11 §2.4） */
 async function leaveParentMode(c: Ctx) {
   await c.var.db.query(
-    `update app.guardians set parent_mode_session_id = null, parent_mode_expires_at = null, updated_at = $2
+    `update app.guardians
+        set parent_mode_session_id = null, parent_mode_expires_at = null, parent_mode_left_at = $2, updated_at = $2
       where id = $1`,
     [c.var.session.guardianId, c.var.now],
   );

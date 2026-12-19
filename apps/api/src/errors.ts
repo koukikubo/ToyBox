@@ -26,6 +26,9 @@ export const errors = {
   pinIncorrect: () => new ApiError(403, "pin_incorrect", "PIN が違います"),
   pinLocked: () => new ApiError(403, "pin_locked", "PIN を続けて間違えたため、パスキーでログインし直してください"),
   recoveryFailed: () => new ApiError(422, "recovery_failed", "メールアドレスか復旧コードを確かめてください"),
+  invitationLimit: () => new ApiError(422, "invitation_limit", "使われていない招待コードは、同時に3つまでです"),
+  activeExchangesExist: () =>
+    new ApiError(422, "active_exchanges_exist", "進行中の交換があります。交換が終わるか、キャンセルしてから操作してください"),
   invitationInvalid: () => new ApiError(422, "invitation_invalid", "招待コードを確かめてください"),
   signupPaused: () => new ApiError(422, "signup_paused", "いまは新しい登録を受け付けていません"),
   signupNotFound: () => new ApiError(403, "signup_not_found", "登録の期限が切れました。招待コードから、もう一度登録してください"),

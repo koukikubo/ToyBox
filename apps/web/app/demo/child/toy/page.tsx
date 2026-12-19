@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { conditionLabel, createExchangeRequest, isRequestable } from "@toy/shared";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/demo-store";
 import { CONDITION_ICON } from "@/lib/icons";
-import { ChildShell, ErrorText, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
+import { ChildShell, ErrorText, ToyEmoji, useInboxCount, useRequireMode } from "@/components/demo/ui";
 
 // C-02 おもちゃ と C-03 こうかんの申し込み
 function ToyDetail() {
@@ -23,10 +23,10 @@ function ToyDetail() {
   const toy = state.listings.find((l) => l.id === id);
   if (!toy || !isRequestable(toy, session.familyId)) {
     return (
-      <ChildShell active="/child/" badge={badge}>
+      <ChildShell active="/demo/child/" badge={badge}>
         <div className="toy-card mt-10 p-6 text-center">
           <p className="text-lg font-bold">このおもちゃは いま みられないよ</p>
-          <Link href="/child/" className="toy-btn toy-btn-lg toy-btn-blue mt-4 w-full">もどる</Link>
+          <Link href="/demo/child/" className="toy-btn toy-btn-lg toy-btn-blue mt-4 w-full">もどる</Link>
         </div>
       </ChildShell>
     );
@@ -52,12 +52,12 @@ function ToyDetail() {
 
   if (sent) {
     return (
-      <ChildShell active="/child/" badge={badge}>
+      <ChildShell active="/demo/child/" badge={badge}>
         <div className="toy-card mt-8 p-6 text-center">
           <p className="text-7xl" aria-hidden>📨</p>
           <p className="mt-4 text-2xl font-extrabold">おうちのひとに おねがいしたよ</p>
           <p className="mt-2 text-lg text-ink-soft">おうちのひとが いいよって いったら、おともだちに とどくよ</p>
-          <Link href="/child/inbox/" className="toy-btn toy-btn-lg toy-btn-yellow mt-6 w-full">
+          <Link href="/demo/child/inbox/" className="toy-btn toy-btn-lg toy-btn-yellow mt-6 w-full">
             ようすを みる
           </Link>
         </div>
@@ -66,8 +66,8 @@ function ToyDetail() {
   }
 
   return (
-    <ChildShell active="/child/" badge={badge}>
-      <Link href="/child/" className="toy-btn mb-3">← もどる</Link>
+    <ChildShell active="/demo/child/" badge={badge}>
+      <Link href="/demo/child/" className="toy-btn mb-3">← もどる</Link>
       <div className="toy-card p-4">
         <ToyEmoji listing={toy} size="lg" />
         <h1 className="mt-4 text-2xl font-extrabold">{toy.name}</h1>
@@ -97,7 +97,7 @@ function ToyDetail() {
           {mine.length === 0 && (
             <p className="mt-3 text-lg">
               こうかんに だせる おもちゃが ないよ。
-              <Link href="/child/new/" className="font-bold text-ink underline">おもちゃを だす</Link>
+              <Link href="/demo/child/new/" className="font-bold text-ink underline">おもちゃを だす</Link>
             </p>
           )}
           <ul className="mt-3 grid grid-cols-3 gap-2">

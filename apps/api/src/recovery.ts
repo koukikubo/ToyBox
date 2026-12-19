@@ -12,17 +12,22 @@ import { issueLoginToken, removePasskeys } from "./supabase-admin";
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE_LENGTH = 20;
 
-/** 5文字ずつハイフンで区切った形（例：K7M2P-…）で返す */
-export function newRecoveryCode(): string {
+/** 見まちがえやすい文字を除いた文字から、偏りなく length 文字を選ぶ（招待コードでも使う） */
+export function randomCode(length: number): string {
   const chars: string[] = [];
   // 偏りが出ないよう、文字の数の倍数に収まる値だけを使う
   const limit = 256 - (256 % ALPHABET.length);
-  while (chars.length < CODE_LENGTH) {
+  while (chars.length < length) {
     for (const b of crypto.getRandomValues(new Uint8Array(32))) {
-      if (b < limit && chars.length < CODE_LENGTH) chars.push(ALPHABET[b % ALPHABET.length]);
+      if (b < limit && chars.length < length) chars.push(ALPHABET[b % ALPHABET.length]);
     }
   }
-  return (chars.join("").match(/.{5}/g) as string[]).join("-");
+  return chars.join("");
+}
+
+/** 5文字ずつハイフンで区切った形（例：K7M2P-…）で返す */
+export function newRecoveryCode(): string {
+  return (randomCode(CODE_LENGTH).match(/.{5}/g) as string[]).join("-");
 }
 
 /** 入力をそろえる（小文字・空白・ハイフンを許す）。形が違えば null */

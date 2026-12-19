@@ -46,7 +46,7 @@
 | ログイン | パスキー（`signInWithPasskey()`）。Supabase Auth のパスキーはベータで、プロジェクトの設定で有効にする必要がある（既定は無効） |
 | 復旧コード | `POST /v1/households` の応答でだけ返す（20文字、約98ビット）。DB には PIN と同じ方式のハッシュだけを置く |
 | なくしたとき | `POST /v1/recovery`（メールアドレス、復旧コード）。合えば、1回だけのログインのトークンと新しい復旧コードを返し、前のパスキーをすべて消し、保護者モードを終える。違うとき・退会したときは同じ 422 `recovery_failed`。総当たりでは当たらない長さのため、回数の制限は置かない |
-| 保護者モード | PIN を省く条件は「5分以内のパスキーでのログイン」（`amr` の `passkey`。supabase/auth の `internal/models/factor.go` で確認）。登録・復旧のトークンでのログインは含めない。PIN を5回間違えたら、パスキーでログインし直す |
+| 保護者モード | PIN を省く条件は「5分以内のパスキーでのログイン」（`amr` の `passkey`。supabase/auth の `internal/models/factor.go` で確認）。登録・復旧のトークンでのログインは含めない。子供モードへ切り替えたあとは、そのあとにパスキーでログインし直さないかぎり PIN を求める（D-054）。PIN を5回間違えたら、パスキーでログインし直す |
 | 実装 | `apps/api/src/signup.ts`、`recovery.ts`、`supabase-admin.ts`、`app.ts` |
 | 残り | ①検証環境の本物の Supabase で、パスキーの登録・ログイン、`generateLink` のトークンでのログインを確かめる ②登録と復旧の IP アドレスごとの回数の制限（§8）|
 
@@ -250,7 +250,7 @@ MVP では、画面を開いたとき、戻ってきたときに取り直しま�
 | DELETE /v1/parent-mode | 保 | 子供モードに切り替える（鍵を無効にする） | FR-012 |
 | PUT /v1/me/pin | 保 | PIN を変える | |
 | DELETE /v1/me | 保 | 退会。進行中の交換があれば 422 | FR-004 |
-| GET /v1/invitations, POST /v1/invitations | 保 | 招待コードの一覧と発行（1家庭3つまで、14日、1回限り） | FR-006, D-040 |
+| GET /v1/invitations, POST /v1/invitations | 保 | 招待コードの一覧と発行（まだ使われていないものは同時に3つまで、14日、1回限り。D-053） | FR-006, D-040 |
 
 ### 5.2 子供
 
@@ -258,7 +258,8 @@ MVP では、画面を開いたとき、戻ってきたときに取り直しま�
 |---|---|---|---|
 | GET /v1/children | 両 | 自分の家庭の子供 | |
 | POST /v1/children | 保 | 作る（2歳以上12歳未満だけ） | FR-010, 011 |
-| PATCH /v1/children/{id}、DELETE /v1/children/{id} | 保 | 変える、消す（進行中の交換があれば消せない） | FR-010 |
+| PATCH /v1/children/{id}、DELETE /v1/children/{id} | 保 | 変える、消す（進行中の交換があれば消せない。消すと出品は取り下げ、お気に入りは消す。D-053） | FR-010 |
+| GET /v1/avatars | 公 | 選べるアバターの一覧（D-053） | |
 
 ### 5.3 出品と探す
 

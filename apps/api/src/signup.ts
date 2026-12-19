@@ -9,7 +9,11 @@ import { createAuthUser, deleteAuthUser, issueLoginToken } from "./supabase-admi
 export const SIGNUP_VALID_DAYS = 3;
 
 const signupSchema = z.object({
-  invitationCode: z.string().trim().min(8).max(32),
+  // 招待コードは大文字にそろえ、空白とハイフンを除く（手で入れやすくする）
+  invitationCode: z
+    .string()
+    .transform((v) => v.toUpperCase().replace(/[\s-]/g, ""))
+    .pipe(z.string().min(8).max(32)),
   email: z.email("メールアドレスを確かめてください").max(254),
   regionId: z.uuid(),
   termsVersion: z.string().min(1).max(20),

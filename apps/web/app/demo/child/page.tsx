@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CATEGORIES, isRequestable } from "@toy/shared";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/demo-store";
 import { CATEGORY_ICON } from "@/lib/icons";
-import { ChildShell, ChildTitle, ToyEmoji, useInboxCount, useRequireMode } from "@/components/ui";
+import { ChildShell, ChildTitle, ToyEmoji, useInboxCount, useRequireMode } from "@/components/demo/ui";
 
 // C-01 さがす
 export default function ChildHome() {
@@ -21,7 +21,7 @@ export default function ChildHome() {
   );
 
   return (
-    <ChildShell active="/child/" badge={badge}>
+    <ChildShell active="/demo/child/" badge={badge}>
       <ChildTitle>おもちゃを さがそう</ChildTitle>
       <label className="mt-4 flex items-center gap-2 rounded-2xl border-[3px] border-ink bg-white px-3">
         <span aria-hidden className="text-2xl">🔍</span>
@@ -54,7 +54,7 @@ export default function ChildHome() {
           const fav = state.favorites[session.childId ?? ""]?.includes(l.id);
           return (
             <li key={l.id}>
-              <Link href={`/child/toy/?id=${l.id}`} className="toy-card block p-2.5 transition active:translate-y-1">
+              <Link href={`/demo/child/toy/?id=${l.id}`} className="toy-card block p-2.5 transition active:translate-y-1">
                 <ToyEmoji listing={l} />
                 <p className="mt-2 line-clamp-2 min-h-12 text-base font-extrabold leading-snug">{l.name}</p>
                 {fav && <span className="toy-sticker bg-sun">💛 すき</span>}

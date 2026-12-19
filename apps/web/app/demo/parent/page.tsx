@@ -16,8 +16,8 @@ import {
   withdrawListing,
   type Exchange,
 } from "@toy/shared";
-import { useStore } from "@/lib/store";
-import { DemoBar, EmptyNote, ErrorText, Logo, ToyEmoji, useRequireMode } from "@/components/ui";
+import { useStore } from "@/lib/demo-store";
+import { DemoBar, EmptyNote, ErrorText, Logo, ToyEmoji, useRequireMode } from "@/components/demo/ui";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 「期限が近い」とする残り時間（12 §6） */
@@ -58,7 +58,7 @@ function ExchangeRow({ ex, now, tag, actions }: { ex: Exchange; now: Date; tag?:
   return (
     <div className="toy-card overflow-hidden">
       {/* ボタンをリンクの中に入れないよう、リンクはカードの上の部分だけにする */}
-      <Link href={`/parent/exchange/?id=${ex.id}`} className="block p-4 transition hover:bg-sky-light/40 active:bg-sky-light">
+      <Link href={`/demo/parent/exchange/?id=${ex.id}`} className="block p-4 transition hover:bg-sky-light/40 active:bg-sky-light">
       {tag && <div className="mb-2">{tag}</div>}
       <p className="text-sm font-bold text-ink-soft">
         {iAmRequester ? `${name(ex.requesterChildId)} ⇄ ${name(ex.partnerChildId)}さん` : `${name(ex.partnerChildId)} ⇄ ${name(ex.requesterChildId)}さん`}
@@ -206,7 +206,7 @@ export default function ParentHome() {
                 <button
                   onClick={() => {
                     setSession({ familyId: family.id, mode: "child", childId: c.id });
-                    router.push("/child/");
+                    router.push("/demo/child/");
                   }}
                   className={`toy-btn w-full flex-col py-4 ${i % 2 ? "toy-btn-blue" : "toy-btn-yellow"}`}
                 >
