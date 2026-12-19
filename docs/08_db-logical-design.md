@@ -2,7 +2,8 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | v0.1（ドラフト） |
+| 版 | v0.2 |
+| 状態 | §6 の7項目を開発者が承認（D-038, D-039、2026-12-19） |
 | 作成日 | 2026-12-19 |
 | 工程 | 7. DB 論理設計 |
 | 入力 | [04_functional-requirements.md](./04_functional-requirements.md)、[05_non-functional-requirements.md](./05_non-functional-requirements.md)、[06_mvp-scope.md](./06_mvp-scope.md)、[07_architecture.md](./07_architecture.md)（PostgreSQL。D-037） |
@@ -353,7 +354,7 @@ id、email、二段階認証の設定、created_at。保護者とは別の認証
 
 ---
 
-## 6. 確認していただきたいこと
+## 6. 確認していただいたこと（承認済み）
 
 | No | 項目 | 提案 | 理由 |
 |---|---|---|---|
