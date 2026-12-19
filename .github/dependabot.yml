@@ -1,0 +1,11 @@
+# ライブラリの更新と脆弱性の知らせ（D-045、NFR-SE-08）
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
