@@ -13,7 +13,9 @@ export type NotificationTemplate =
   | "exchange_completed" // 完了した → 双方
   | "exchange_ended" // いやだ・却下・拒否・キャンセル・取りやめ・無効など → 関係する家庭
   | "exchange_no_show_reported" // 「来なかった」と報告された → 報告された家庭
-  | "new_message"; // 新しいメッセージ → 相手（1時間に1通まで）
+  | "new_message" // 新しいメッセージ → 相手（1時間に1通まで）
+  | "exchange_deadline_soon" // 期限の1日前 → 次に操作する家庭（定期実行）
+  | "child_turned_12"; // 子供が12歳になった → その家庭（定期実行）
 
 /**
  * 通知を「送る予定」として記録する（09 T-06）。状態の変更と同じトランザクションの中で呼ぶ。
