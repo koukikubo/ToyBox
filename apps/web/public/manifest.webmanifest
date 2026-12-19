@@ -1,0 +1,10 @@
+{
+  "name": "Toy or Toy（プロトタイプ）",
+  "short_name": "Toy or Toy",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fffaf0",
+  "theme_color": "#f59e0b",
+  "lang": "ja",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
