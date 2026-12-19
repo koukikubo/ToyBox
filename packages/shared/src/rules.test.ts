@@ -7,7 +7,10 @@ import {
   createMockState,
   decideListing,
   isEligibleAge,
+  isFamilySuspended,
   isVisibleTo,
+  nextDeadline,
+  processDeadlines,
   sendMessage,
   withdrawListing,
   type Actor,
@@ -224,5 +227,147 @@ describe("出品の申請（FR-020）", () => {
     expect(listing(s, "n1").status).toBe("pending_approval");
     expect(createListingRequest(createMockState(), input, parentA, "n1", now).ok).toBe(false);
     expect(createListingRequest(createMockState(), { ...input, name: " " }, childA, "n1", now).ok).toBe(false);
+  });
+});
+
+const days = (n: number) => new Date(now.getTime() + n * 24 * 60 * 60 * 1000);
+
+describe("期限（D-040）", () => {
+  it("各段階は3日で期限切れになる", () => {
+    const s = requested();
+    expect(nextDeadline(ex(s))?.at.toISOString()).toBe(days(3).toISOString());
+    expect(ex(processDeadlines(s, days(2.9))).status).toBe("pending_own_parent");
+    const after = processDeadlines(s, days(3));
+    expect(ex(after).status).toBe("expired");
+    expect(ex(after).endReason).toBe("expired");
+    expect(ex(after).history.at(-1)?.from).toBe("pending_own_parent");
+  });
+
+  it("期限は、その状態に入った時点から数える", () => {
+    let s = requested();
+    s = must(applyExchangeAction(s, "x1", "own_parent_approve", parentA, days(2)));
+    expect(ex(processDeadlines(s, days(4))).status).toBe("pending_partner_child");
+    expect(ex(processDeadlines(s, days(5))).status).toBe("expired");
+  });
+
+  it("成立から14日、誰も受け取りを確認しなければ期限切れになり、確保を解除してメッセージを消す", () => {
+    let s = established();
+    s = must(sendMessage(s, "x1", "こんにちは", parentA, "m1", now));
+    expect(ex(processDeadlines(s, days(13))).status).toBe("established");
+    const after = processDeadlines(s, days(14));
+    expect(ex(after).status).toBe("expired");
+    expect(ex(after).messages).toEqual([]);
+    expect(listing(after, "l1").status).toBe("published");
+    expect(listing(after, "l4").status).toBe("published");
+  });
+
+  it("片方が受け取りを確認してから7日で自動で完了する", () => {
+    let s = established();
+    s = must(applyExchangeAction(s, "x1", "confirm_receipt", parentA, days(10)));
+    expect(ex(processDeadlines(s, days(16))).status).toBe("established"); // 成立から14日を過ぎても期限切れにしない
+    const after = processDeadlines(s, days(17));
+    expect(ex(after).status).toBe("completed");
+    expect(ex(after).endReason).toBe("auto_completed");
+    expect(listing(after, "l4").status).toBe("exchanged");
+  });
+
+  it("何度処理しても結果は同じ", () => {
+    const once = processDeadlines(requested(), days(5));
+    expect(processDeadlines(once, days(5))).toEqual(once);
+  });
+});
+
+describe("キャンセルと「来なかった」（D-040）", () => {
+  it("成立前に取り消せるのは申請した側だけ", () => {
+    let s = requested();
+    s = step(s, "own_parent_approve", parentA);
+    s = step(s, "partner_child_accept", childB);
+    expect(applyExchangeAction(s, "x1", "cancel", parentB, now).ok).toBe(false);
+    s = step(s, "cancel", parentA);
+    expect(ex(s).endReason).toBe("cancelled_by_requester");
+  });
+
+  it("成立後はどちらからでもキャンセルでき、理由が記録される", () => {
+    const s = step(established(), "cancel", parentB);
+    expect(ex(s).status).toBe("cancelled");
+    expect(ex(s).endReason).toBe("cancelled_by_partner");
+  });
+
+  it("「来なかった」はキャンセルになり、確保を解除する。自分が受け取り確認済みなら報告できない", () => {
+    let s = established();
+    s = step(s, "confirm_receipt", parentA);
+    expect(applyExchangeAction(s, "x1", "report_no_show", parentA, now).ok).toBe(false);
+    s = step(s, "report_no_show", parentB);
+    expect(ex(s).status).toBe("cancelled");
+    expect(ex(s).endReason).toBe("no_show");
+    expect(listing(s, "l1").status).toBe("published");
+  });
+
+  it("90日以内に別の家庭から2回報告されると、新しい申請と承認が止まる", () => {
+    // B が A を報告（1回目）
+    let s = step(established(), "report_no_show", parentB);
+    expect(isFamilySuspended(s, "fA", now)).toBe(false);
+    // C が A を報告（2回目、別の家庭）
+    s = must(createExchangeRequest(s, { requesterChildId: "cC1", giveListingIds: ["l7"], getListingIds: ["l1"] }, childC, "x2", now));
+    s = step(s, "own_parent_approve", parentC, "x2");
+    s = step(s, "partner_child_accept", childA, "x2");
+    s = step(s, "partner_parent_approve", parentA, "x2");
+    s = step(s, "report_no_show", parentC, "x2");
+    expect(isFamilySuspended(s, "fA", now)).toBe(true);
+    expect(isFamilySuspended(s, "fA", days(91))).toBe(false);
+    expect(isFamilySuspended(s, "fB", now)).toBe(false); // 報告した側は止まらない
+    const r = createExchangeRequest(s, { requesterChildId: "cA1", giveListingIds: ["l1"], getListingIds: ["l4"] }, childA, "x3", now);
+    expect(r.ok).toBe(false);
+  });
+
+  it("同じ家庭が2回報告しても止まらない", () => {
+    let s = step(established(), "report_no_show", parentB);
+    s = must(createExchangeRequest(s, { requesterChildId: "cA1", giveListingIds: ["l1"], getListingIds: ["l4"] }, childA, "x2", now));
+    s = step(s, "own_parent_approve", parentA, "x2");
+    s = step(s, "partner_child_accept", childB, "x2");
+    s = step(s, "partner_parent_approve", parentB, "x2");
+    s = step(s, "report_no_show", parentB, "x2");
+    expect(isFamilySuspended(s, "fA", now)).toBe(false);
+  });
+});
+
+describe("件数の上限と年齢（D-040）", () => {
+  it("1人の子供が同時に出せる申請は3件まで", () => {
+    let s = createMockState();
+    const mine = s.listings.filter((l) => l.childId === "cA1" && l.status === "published").map((l) => l.id);
+    const others = s.listings.filter((l) => l.familyId !== "fA" && l.status === "published").map((l) => l.id);
+    expect(others.length).toBeGreaterThanOrEqual(4);
+    for (let i = 0; i < 3; i++) {
+      s = must(createExchangeRequest(s, { requesterChildId: "cA1", giveListingIds: [mine[0]], getListingIds: [others[i]] }, childA, `r${i}`, now));
+    }
+    const r = createExchangeRequest(s, { requesterChildId: "cA1", giveListingIds: [mine[0]], getListingIds: [others[3]] }, childA, "r3", now);
+    expect(r.ok).toBe(false);
+  });
+
+  it("1つの出品に同時に届く申請は5件まで", () => {
+    let s = createMockState();
+    // 他の子供の申請が5件たまっている状態を作る
+    const base = must(createExchangeRequest(s, { requesterChildId: "cA1", giveListingIds: ["l1"], getListingIds: ["l4"] }, childA, "p0", now));
+    const template = ex(base, "p0");
+    s = { ...base, exchanges: [0, 1, 2, 3, 4].map((i) => ({ ...template, id: `p${i}`, requesterChildId: `dummy${i}` })) };
+    const r = createExchangeRequest(s, { requesterChildId: "cC1", giveListingIds: ["l7"], getListingIds: ["l4"] }, childC, "p5", now);
+    expect(r.ok).toBe(false);
+  });
+
+  it("12歳になった子供は、新しい出品と申請ができない", () => {
+    const s = createMockState();
+    const older = { ...s, children: s.children.map((c) => (c.id === "cA1" ? { ...c, birthMonth: "2014-12" } : c)) };
+    expect(createExchangeRequest(older, { requesterChildId: "cA1", giveListingIds: ["l1"], getListingIds: ["l4"] }, childA, "x1", now).ok).toBe(false);
+    expect(
+      createListingRequest(older, { childId: "cA1", name: "つみき", category: "ブロック", condition: "good", description: "", emoji: "🧱" }, childA, "n1", now).ok,
+    ).toBe(false);
+  });
+
+  it("12歳になる前に成立した交換は、最後まで続けられる", () => {
+    let s = established();
+    s = { ...s, children: s.children.map((c) => (c.id === "cA1" ? { ...c, birthMonth: "2014-12" } : c)) };
+    s = step(s, "confirm_receipt", parentA);
+    s = step(s, "confirm_receipt", parentB);
+    expect(ex(s).status).toBe("completed");
   });
 });

@@ -6,7 +6,9 @@ import { Suspense, useState } from "react";
 import {
   applyExchangeAction,
   canPerform,
+  endReasonLabel,
   exchangeStatusLabel,
+  nextDeadline,
   isVisibleTo,
   MEETING_SAFETY_TIPS,
   MESSAGE_MAX_LENGTH,
@@ -23,8 +25,11 @@ const ACTION_LABEL: Partial<Record<ExchangeAction, string>> = {
   partner_parent_reject: "拒否する",
   confirm_receipt: "受け取りを確認した",
   call_off: "その場で取りやめた",
+  report_no_show: "相手が来なかった",
   cancel: "キャンセルする",
 };
+
+const CONFIRM_ACTIONS: ExchangeAction[] = ["cancel", "call_off", "report_no_show", "own_parent_reject", "partner_parent_reject"];
 
 function Detail() {
   const ok = useRequireMode("parent");
@@ -51,20 +56,26 @@ function Detail() {
   const partnerFamily = state.families.find((f) => f.id === (mineIsRequester ? ex.partnerFamilyId : ex.requesterFamilyId));
 
   const actions = (Object.keys(ACTION_LABEL) as ExchangeAction[]).filter(
-    (a) => canPerform(ex, a, actor) && isAllowedNow(a),
+    (a) =>
+      canPerform(ex, a, actor) &&
+      isAllowedNow(a) &&
+      !(a === "confirm_receipt" && ex.receiptConfirmedBy.includes(session.familyId)),
   );
+  const deadline = nextDeadline(ex);
+  const fmt = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
   function isAllowedNow(a: ExchangeAction) {
     const map: Record<string, ExchangeAction[]> = {
       pending_own_parent: ["own_parent_approve", "own_parent_reject", "cancel"],
       pending_partner_child: ["cancel"],
       pending_partner_parent: ["partner_parent_approve", "partner_parent_reject", "cancel"],
-      established: ex!.receiptConfirmedBy.includes(session.familyId) ? ["call_off", "cancel"] : ["confirm_receipt", "call_off", "cancel"],
+      established: ["confirm_receipt", "call_off", "report_no_show", "cancel"],
     };
     return map[ex!.status]?.includes(a) ?? false;
   }
 
   const act = (a: ExchangeAction) => {
-    if ((a === "cancel" || a === "call_off" || a.endsWith("reject")) && !confirm(`「${ACTION_LABEL[a]}」でよいですか？`)) return;
+    if (a === "confirm_receipt" && ex.receiptConfirmedBy.includes(session.familyId)) return;
+    if (CONFIRM_ACTIONS.includes(a) && !confirm(`「${ACTION_LABEL[a]}」でよいですか？`)) return;
     setError(run((s, ac, _id, now) => applyExchangeAction(s, ex.id, a, ac, now)));
   };
 
@@ -86,6 +97,14 @@ function Detail() {
         <Link href="/parent/" className="text-sm text-blue-600">← 保護者ホーム</Link>
         <h1 className="mt-2 text-xl font-bold">交換の詳細</h1>
         <p className="mt-1 inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-bold">{exchangeStatusLabel[ex.status]}</p>
+        {ex.endReason && <p className="mt-1 text-sm text-gray-600">{endReasonLabel[ex.endReason]}</p>}
+        {deadline && (
+          <p className="mt-1 text-sm text-gray-600">
+            {deadline.kind === "auto_complete"
+              ? `${fmt(deadline.at)} に自動で完了します（受け取っていない場合は「相手が来なかった」を押してください）`
+              : `期限：${fmt(deadline.at)}（過ぎると、この交換は終了します）`}
+          </p>
+        )}
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <section className="rounded-2xl bg-white p-3">

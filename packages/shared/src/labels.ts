@@ -1,4 +1,18 @@
-import type { ExchangeStatus, ListingStatus, ToyCondition } from "./types";
+import type { EndReason, ExchangeStatus, ListingStatus, ToyCondition } from "./types";
+
+/** 終わり方の理由（保護者向け） */
+export const endReasonLabel: Record<EndReason, string> = {
+  both_confirmed: "双方が受け取りを確認しました",
+  auto_completed: "片方の受け取り確認から7日たったため、自動で完了しました",
+  rejected: "保護者が見送りました",
+  declined: "お子さんがことわりました",
+  cancelled_by_requester: "申請した側が取り消しました",
+  cancelled_by_partner: "申請を受けた側が取り消しました",
+  no_show: "「相手が来なかった」と報告されました",
+  called_off: "その場で取りやめました",
+  expired: "期限までに操作がなかったため、終了しました",
+  other_exchange_established: "同じおもちゃで、別の交換が成立しました",
+};
 
 /** 保護者向けの表示 */
 export const exchangeStatusLabel: Record<ExchangeStatus, string> = {
@@ -13,6 +27,7 @@ export const exchangeStatusLabel: Record<ExchangeStatus, string> = {
   cancelled: "キャンセル",
   called_off: "その場で取りやめ",
   invalidated: "無効（おもちゃが他の交換で使われました）",
+  expired: "期限切れ",
 };
 
 /** 子供向けの表示（ひらがな中心。NFR-US-02） */
@@ -28,6 +43,7 @@ export const exchangeStatusChildLabel: Record<ExchangeStatus, string> = {
   cancelled: "やめになったよ",
   called_off: "やめになったよ",
   invalidated: "ほかの ひとと こうかんが きまったよ",
+  expired: "じかんが たって おわりになったよ",
 };
 
 export const listingStatusLabel: Record<ListingStatus, string> = {

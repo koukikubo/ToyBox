@@ -2,7 +2,7 @@
 
 import type { AppState } from "./types";
 
-export const STATE_VERSION = 1;
+export const STATE_VERSION = 2;
 
 const t = "2026-12-01T09:00:00.000Z";
 

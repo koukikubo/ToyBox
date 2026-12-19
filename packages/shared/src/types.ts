@@ -51,7 +51,7 @@ export interface Listing {
   createdAt: string;
 }
 
-/** 交換の状態（FR-053 の下の案。詳細は工程8） */
+/** 交換の状態（09_exchange-workflow.md §2） */
 export type ExchangeStatus =
   | "pending_own_parent"
   | "pending_partner_child"
@@ -63,7 +63,8 @@ export type ExchangeStatus =
   | "rejected_by_partner_parent"
   | "cancelled"
   | "called_off"
-  | "invalidated";
+  | "invalidated"
+  | "expired"; // 期限切れ（D-040）
 
 export type ExchangeAction =
   | "own_parent_approve"
@@ -74,15 +75,29 @@ export type ExchangeAction =
   | "partner_parent_reject"
   | "cancel"
   | "call_off"
-  | "confirm_receipt";
+  | "confirm_receipt"
+  | "report_no_show"; // 相手が来なかった（E-12）
 
 export interface ExchangeEvent {
   at: string;
-  action: ExchangeAction | "requested" | "invalidated";
+  action: ExchangeAction | "requested" | "invalidated" | "expired" | "auto_completed";
   byFamilyId?: string;
   from: ExchangeStatus | null;
   to: ExchangeStatus;
 }
+
+/** 終わり方の理由（09_exchange-workflow.md §2.2） */
+export type EndReason =
+  | "both_confirmed" // 双方が受け取りを確認
+  | "auto_completed" // 片方の確認から7日
+  | "rejected" // 保護者の却下・拒否
+  | "declined" // 相手の子供がことわった
+  | "cancelled_by_requester"
+  | "cancelled_by_partner"
+  | "no_show" // 相手が来なかった
+  | "called_off" // その場で取りやめ
+  | "expired" // 期限切れ（どの段階かは履歴の from で分かる）
+  | "other_exchange_established"; // 同じおもちゃで他の交換が成立
 
 export interface Message {
   id: string;
@@ -102,6 +117,8 @@ export interface Exchange {
   /** 申請した子供がもらうおもちゃ */
   getListingIds: string[];
   status: ExchangeStatus;
+  /** 終わったときの理由 */
+  endReason?: EndReason;
   /** 受け取りを確認した家庭（BR-35） */
   receiptConfirmedBy: string[];
   history: ExchangeEvent[];

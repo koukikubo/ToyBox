@@ -4,7 +4,7 @@
 // Phase 1 では、この中身を本物の API の呼び出しに差し替える（07_architecture.md §5）。
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { createMockState, STATE_VERSION, type Actor, type AppState, type Mode, type Result } from "@toy/shared";
+import { createMockState, processDeadlines, STATE_VERSION, type Actor, type AppState, type Mode, type Result } from "@toy/shared";
 
 const STORAGE_KEY = "toy-or-toy-demo";
 
@@ -42,7 +42,8 @@ function load(): Stored {
     if (!raw) return initial();
     const parsed = JSON.parse(raw) as Stored;
     if (parsed.state?.version !== STATE_VERSION) return initial();
-    return parsed;
+    // 本番では定期実行で行う期限の処理を、プロトタイプでは読み込み時と操作の前に行う（T-04）
+    return { ...parsed, state: processDeadlines(parsed.state, new Date()) };
   } catch {
     return initial();
   }
@@ -67,8 +68,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (fn) => {
       if (!data) return "読み込み中です";
       const actor: Actor = { ...data.session };
-      const r = fn(data.state, actor, newId(), new Date());
-      if (!r.ok) return r.error;
+      const now = new Date();
+      const current = processDeadlines(data.state, now);
+      const r = fn(current, actor, newId(), now);
+      if (!r.ok) {
+        if (current !== data.state) setData({ ...data, state: current });
+        return r.error;
+      }
       setData({ ...data, state: r.value });
       return null;
     },

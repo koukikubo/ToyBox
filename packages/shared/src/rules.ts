@@ -4,6 +4,7 @@
 import type {
   Actor,
   AppState,
+  EndReason,
   Exchange,
   ExchangeAction,
   ExchangeStatus,
@@ -31,6 +32,23 @@ export function isEligibleAge(birthMonth: string, today: Date): boolean {
   const age = ageAt(birthMonth, today);
   return age >= MIN_AGE && age < MAX_AGE_EXCLUSIVE;
 }
+
+// ---------- 交換のルールの値（D-040, 09_exchange-workflow.md §8） ----------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 承認・返事の期限（各段階） */
+export const STEP_DEADLINE_DAYS = 3;
+/** 成立から受け渡しまでの期限 */
+export const HANDOVER_DEADLINE_DAYS = 14;
+/** 片方が受け取りを確認してから、自動で完了にするまで */
+export const AUTO_COMPLETE_DAYS = 7;
+/** 「来なかった」報告を数える期間と、一時停止になる回数（別の家庭から） */
+export const NO_SHOW_WINDOW_DAYS = 90;
+export const NO_SHOW_SUSPEND_COUNT = 2;
+/** 1人の子供が同時に進められる、自分から出した申請 */
+export const MAX_ACTIVE_REQUESTS_PER_CHILD = 3;
+/** 1つの出品に同時に届いている（成立前の）申請 */
+export const MAX_PENDING_REQUESTS_PER_LISTING = 5;
 
 // ---------- 交換の状態遷移（BR-22〜BR-28） ----------
 
@@ -66,6 +84,7 @@ const TRANSITIONS: Partial<Record<ExchangeStatus, Partial<Record<ExchangeAction,
     cancel: "cancelled",
     call_off: "called_off",
     confirm_receipt: "established", // 双方がそろったら completed（applyExchangeAction で判定）
+    report_no_show: "cancelled", // E-12
   },
 };
 
@@ -86,9 +105,15 @@ export function canPerform(ex: Exchange, action: ExchangeAction, actor: Actor): 
     case "partner_parent_reject":
       return isPartnerFamily && isParent;
     case "cancel":
+      // 成立前に取り消せるのは申請した側だけ。相手側は拒否する（E-07）。成立後はどちらからでも（E-11）
+      if (ex.status !== "established") return isRequesterFamily && isParent;
+      return (isRequesterFamily || isPartnerFamily) && isParent;
     case "call_off":
     case "confirm_receipt":
       return (isRequesterFamily || isPartnerFamily) && isParent;
+    case "report_no_show":
+      // 自分が受け取りを確認していないときだけ（確認したのに「来なかった」は矛盾する）
+      return (isRequesterFamily || isPartnerFamily) && isParent && !ex.receiptConfirmedBy.includes(actor.familyId);
   }
 }
 
@@ -133,6 +158,11 @@ export function applyExchangeAction(
   let updated: Exchange = { ...ex };
   let s = state;
 
+  // 「来なかった」が続いた家庭は、新しい申請と承認を一時停止する（D-040 の5）
+  if ((action === "own_parent_approve" || action === "partner_parent_approve") && isFamilySuspended(state, actor.familyId, now)) {
+    return err("「相手が来なかった」という報告が続いたため、運営が確認するまで新しい承認はできません");
+  }
+
   if (action === "partner_parent_approve") {
     // 成立時に、対象のおもちゃすべてを確保する。1つでも確保できなければ成立しない（BR-25, FR-045）
     const ids = allListingIds(ex);
@@ -156,7 +186,7 @@ export function applyExchangeAction(
     }
   }
 
-  if ((action === "cancel" || action === "call_off") && ex.status === "established") {
+  if ((action === "cancel" || action === "call_off" || action === "report_no_show") && ex.status === "established") {
     // 確保を解除する（FR-048）
     s = setListingStatus(s, allListingIds(ex), "published");
   }
@@ -166,6 +196,8 @@ export function applyExchangeAction(
     status: to,
     history: [...ex.history, { at, action, byFamilyId: actor.familyId, from: ex.status, to }],
   };
+  const reason = endReasonOf(action, actor.familyId === ex.requesterFamilyId);
+  if (!isActive(to) && reason) updated = { ...updated, endReason: reason };
 
   // 交換が終わったらメッセージを物理削除する（D-011, FR-067）
   if (!isActive(to)) updated = { ...updated, messages: [] };
@@ -174,6 +206,26 @@ export function applyExchangeAction(
 
   if (to === "established") s = invalidateConflicts(s, updated, at);
   return ok(s);
+}
+
+function endReasonOf(action: ExchangeAction, byRequester: boolean): EndReason | undefined {
+  switch (action) {
+    case "confirm_receipt":
+      return "both_confirmed";
+    case "own_parent_reject":
+    case "partner_parent_reject":
+      return "rejected";
+    case "partner_child_decline":
+      return "declined";
+    case "cancel":
+      return byRequester ? "cancelled_by_requester" : "cancelled_by_partner";
+    case "report_no_show":
+      return "no_show";
+    case "call_off":
+      return "called_off";
+    default:
+      return undefined;
+  }
 }
 
 /** 成立した交換と同じおもちゃを含む、進行中の他の申請を無効にする（FR-046, E-01, E-02） */
@@ -187,6 +239,7 @@ function invalidateConflicts(state: AppState, established: Exchange, at: string)
       return {
         ...e,
         status: "invalidated",
+        endReason: "other_exchange_established",
         messages: [],
         history: [...e.history, { at, action: "invalidated", from: e.status, to: "invalidated" }],
       };
@@ -214,6 +267,14 @@ export function createExchangeRequest(
   }
   const child = state.children.find((c) => c.id === input.requesterChildId);
   if (!child || child.familyId !== actor.familyId) return err("子供が見つかりません");
+  if (!isEligibleAge(child.birthMonth, now)) return err("12さいに なったので、あたらしい こうかんは できないよ");
+  if (isFamilySuspended(state, actor.familyId, now)) {
+    return err("いまは あたらしい こうかんが できないよ。おうちのひとに きいてね");
+  }
+  const myActive = state.exchanges.filter((e) => e.requesterChildId === child.id && isActive(e.status)).length;
+  if (myActive >= MAX_ACTIVE_REQUESTS_PER_CHILD) {
+    return err(`こうかんの もうしこみは ${MAX_ACTIVE_REQUESTS_PER_CHILD}こ までだよ。いまの こうかんが おわるのを まとう`);
+  }
 
   const give = [...new Set(input.giveListingIds)];
   const get = [...new Set(input.getListingIds)];
@@ -228,6 +289,12 @@ export function createExchangeRequest(
   if (getListings.some((l) => !l || l.status !== "published" || l.familyId === actor.familyId)) {
     return err("もらえないおもちゃがふくまれています");
   }
+  const crowded = get.some(
+    (id) =>
+      state.exchanges.filter((e) => isActive(e.status) && e.status !== "established" && e.getListingIds.includes(id))
+        .length >= MAX_PENDING_REQUESTS_PER_LISTING,
+  );
+  if (crowded) return err("この おもちゃには、もうしこみが たくさん きているよ。また あとで みてみよう");
   const partnerChildIds = new Set(getListings.map((l) => l!.childId));
   if (partnerChildIds.size !== 1) return err("1回の申請でえらべるのは、ひとりのおともだちのおもちゃだけです");
   const partnerChildId = [...partnerChildIds][0];
@@ -341,6 +408,7 @@ export function createListingRequest(
   if (actor.mode !== "child" || actor.childId !== input.childId) return err("こどもモードから だしてください");
   const child = state.children.find((c) => c.id === input.childId);
   if (!child || child.familyId !== actor.familyId) return err("子供が見つかりません");
+  if (!isEligibleAge(child.birthMonth, now)) return err("12さいに なったので、あたらしく おもちゃを だすことは できないよ");
   const name = input.name.trim();
   if (!name) return err("おもちゃの なまえを いれてください");
   if (name.length > LISTING_NAME_MAX) return err(`なまえは ${LISTING_NAME_MAX}もじまでです`);
@@ -360,4 +428,65 @@ export function createListingRequest(
     createdAt: now.toISOString(),
   };
   return ok({ ...state, listings: [...state.listings, listing] });
+}
+
+// ---------- 「来なかった」報告による一時停止（D-040 の5, 09_exchange-workflow.md §3） ----------
+
+/** 90日以内に、別々の家庭から「来なかった」と2回報告された家庭は、新しい申請と承認を止める（運営が確認して解除する想定） */
+export function isFamilySuspended(state: AppState, familyId: string, now: Date): boolean {
+  const since = now.getTime() - NO_SHOW_WINDOW_DAYS * DAY_MS;
+  const reporters = new Set<string>();
+  for (const e of state.exchanges) {
+    if (e.requesterFamilyId !== familyId && e.partnerFamilyId !== familyId) continue;
+    for (const h of e.history) {
+      if (h.action !== "report_no_show" || !h.byFamilyId || h.byFamilyId === familyId) continue;
+      if (new Date(h.at).getTime() >= since) reporters.add(h.byFamilyId);
+    }
+  }
+  return reporters.size >= NO_SHOW_SUSPEND_COUNT;
+}
+
+// ---------- 期限（D-040 の1〜3, E-10, E-14） ----------
+
+/** 今の状態に入った時刻 */
+function enteredAt(ex: Exchange): Date {
+  const h = [...ex.history].reverse().find((x) => x.to === ex.status && x.from !== ex.status);
+  return new Date((h ?? ex.history[0]).at);
+}
+
+/** 進行中の交換の、次の期限と、そのときに起きること。進行中でなければ null */
+export function nextDeadline(ex: Exchange): { at: Date; kind: "expire" | "auto_complete" } | null {
+  if (!isActive(ex.status)) return null;
+  if (ex.status === "established") {
+    const confirm = ex.history.find((h) => h.action === "confirm_receipt");
+    if (confirm) return { at: new Date(new Date(confirm.at).getTime() + AUTO_COMPLETE_DAYS * DAY_MS), kind: "auto_complete" };
+    return { at: new Date(enteredAt(ex).getTime() + HANDOVER_DEADLINE_DAYS * DAY_MS), kind: "expire" };
+  }
+  return { at: new Date(enteredAt(ex).getTime() + STEP_DEADLINE_DAYS * DAY_MS), kind: "expire" };
+}
+
+/**
+ * 期限を過ぎた交換を処理する（本番では定期実行。T-04）。
+ * 何度呼んでも、同じ時刻なら結果は同じ。
+ */
+export function processDeadlines(state: AppState, now: Date): AppState {
+  let s = state;
+  for (const ex of state.exchanges) {
+    const d = nextDeadline(ex);
+    if (!d || d.at.getTime() > now.getTime()) continue;
+    const at = d.at.toISOString();
+    const to = d.kind === "auto_complete" ? "completed" : "expired";
+    if (ex.status === "established") {
+      s = setListingStatus(s, allListingIds(ex), to === "completed" ? "exchanged" : "published");
+    }
+    const updated: Exchange = {
+      ...ex,
+      status: to,
+      endReason: d.kind === "auto_complete" ? "auto_completed" : "expired",
+      messages: [],
+      history: [...ex.history, { at, action: d.kind === "auto_complete" ? "auto_completed" : "expired", from: ex.status, to }],
+    };
+    s = { ...s, exchanges: s.exchanges.map((e) => (e.id === ex.id ? updated : e)) };
+  }
+  return s;
 }
