@@ -54,9 +54,20 @@ create table app.guardians (
   household_id       uuid not null unique references app.households (id),
   email              text, -- 退会から30日後に消す（08 §5）
   email_verified_at  timestamptz,
+  -- Supabase Auth の利用者 ID（D-043）
+  auth_user_id       uuid unique,
+  -- 保護者モードの PIN（11 §2.4）。サーバーの秘密の値を混ぜたハッシュ
+  pin_hash           text,
+  pin_failed_count   smallint not null default 0 check (pin_failed_count between 0 and 5),
+  -- 有効な保護者モードの鍵（1つだけ）。子供モードに切り替えたら空にする
+  parent_mode_session_id  uuid,
+  parent_mode_expires_at  timestamptz,
+  -- 同意した利用規約の版と日時（FR-002）
+  terms_version      text,
+  terms_agreed_at    timestamptz,
   created_at         timestamptz not null default now(),
-  updated_at         timestamptz not null default now()
-  -- 認証の項目は ADR-11（工程10）で追加する
+  updated_at         timestamptz not null default now(),
+  check ((parent_mode_session_id is null) = (parent_mode_expires_at is null))
 );
 create unique index guardians_email_key on app.guardians (lower(email)) where email is not null;
 
