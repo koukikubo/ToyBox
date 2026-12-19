@@ -11,7 +11,7 @@ import { hashPin, issueParentKey, readParentKey, verifyPin } from "./parent-key"
 export const PARENT_MODE_MINUTES = 30;
 /** PIN を続けて間違えてよい回数。これに達したらパスワードでのログインが必要（D-043） */
 export const PIN_MAX_FAILURES = 5;
-/** パスワードでログインした直後とみなす時間（案。工程13の確認事項） */
+/** パスワードでログインした直後とみなす時間（D-046） */
 export const AFTER_LOGIN_SECONDS = 5 * 60;
 
 /**
