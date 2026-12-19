@@ -9,6 +9,7 @@ import { hashPin, issueParentKey, readParentKey, verifyPin } from "./parent-key"
 import { addMinutes, pinSchema, readJson, type AppEnv, type Ctx, type RouteSpec, type Session } from "./context";
 import { createHousehold, startSignup } from "./signup";
 import { recoverAccount } from "./recovery";
+import { createChild, createInvitation, deleteChild, listAvatars, listInvitations, updateChild, withdraw } from "./account";
 import { getExchange, listExchanges, listMessages, performAction, requestExchange, sendMessage } from "./exchanges";
 import { createReport } from "./reports";
 import { listNotifications, markNotificationsRead, unreadCount } from "./notifications";
@@ -57,6 +58,14 @@ export const ROUTES: RouteSpec[] = [
   { method: "POST", path: "/v1/parent-mode", who: "either", handler: enterParentMode },
   { method: "DELETE", path: "/v1/parent-mode", who: "parent", handler: leaveParentMode },
   { method: "GET", path: "/v1/children", who: "either", handler: listChildren },
+  // 子供・招待コード・退会（11 §5.1, §5.2、D-053）
+  { method: "POST", path: "/v1/children", who: "parent", handler: createChild },
+  { method: "PATCH", path: "/v1/children/:id", who: "parent", handler: updateChild },
+  { method: "DELETE", path: "/v1/children/:id", who: "parent", handler: deleteChild },
+  { method: "GET", path: "/v1/avatars", who: "public", handler: listAvatars },
+  { method: "GET", path: "/v1/invitations", who: "parent", handler: listInvitations },
+  { method: "POST", path: "/v1/invitations", who: "parent", handler: createInvitation },
+  { method: "DELETE", path: "/v1/me", who: "parent", handler: withdraw },
   // 出品と探す（11 §5.3）
   { method: "GET", path: "/v1/categories", who: "either", handler: listCategories },
   { method: "GET", path: "/v1/prohibited-items", who: "either", handler: listProhibitedItems },

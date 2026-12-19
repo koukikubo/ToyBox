@@ -33,6 +33,42 @@ export function isEligibleAge(birthMonth: string, today: Date): boolean {
   return age >= MIN_AGE && age < MAX_AGE_EXCLUSIVE;
 }
 
+// ---------- 子供のプロフィール（FR-010, BR-05） ----------
+
+/** ニックネームの長さの上限（DB の制約と同じ） */
+export const NICKNAME_MAX = 10;
+
+/**
+ * 選べるアバター（キー → 絵）。自由な画像や文字は使わせない（子供の顔や名前が写り込まないようにする。UX-08）。
+ * DB にはキーを保存する
+ */
+export const AVATARS = {
+  lion: "🦁",
+  cat: "🐱",
+  rabbit: "🐰",
+  bear: "🐻",
+  dog: "🐶",
+  panda: "🐼",
+  fox: "🦊",
+  frog: "🐸",
+  penguin: "🐧",
+  koala: "🐨",
+  tiger: "🐯",
+  chick: "🐥",
+} as const;
+export type AvatarKey = keyof typeof AVATARS;
+
+export function isAvatarKey(key: string): key is AvatarKey {
+  return Object.hasOwn(AVATARS, key);
+}
+
+// ---------- 招待コード（R-01、FR-006、D-053） ----------
+
+/** 1家庭が同時に持てる、まだ使われていない・期限内の招待コードの数 */
+export const INVITATIONS_PER_HOUSEHOLD = 3;
+/** 招待コードの有効期限 */
+export const INVITATION_VALID_DAYS = 14;
+
 /**
  * 他の家庭に見せる年齢帯（NFR-PR-07、D-048）。生年月そのものは見せない。
  * 2歳未満・12歳以上・生年月がない（退会後に消したなど）ときは null
