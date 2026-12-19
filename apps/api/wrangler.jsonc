@@ -17,7 +17,10 @@
     // 検証環境・本番の Supabase のプロジェクトに置き換える
     "AUTH_ISSUER": "https://example.supabase.co/auth/v1",
     "AUTH_JWKS_URL": "https://example.supabase.co/auth/v1/.well-known/jwks.json",
+    "SUPABASE_URL": "https://example.supabase.co",
+    // 利用規約を公開したら、その版に置き換える
+    "TERMS_VERSION": "draft",
     "ALLOWED_ORIGIN": "http://localhost:3000"
   }
-  // PARENT_MODE_SECRET は秘密の設定（wrangler secret put）だけに置く。ここには書かない
+  // PARENT_MODE_SECRET と SUPABASE_SECRET_KEY は秘密の設定（wrangler secret put）だけに置く。ここには書かない
 }

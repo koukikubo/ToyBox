@@ -39,8 +39,10 @@ describe("ログインしていない（401）", () => {
 
 describe("公開のエンドポイントは、ログインなしで呼べる", () => {
   it.each(ROUTES.filter((r) => r.who === "public").map((r) => [label(r), r] as const))("%s", async (_, r) => {
-    const res = await call(concrete(r.path), { method: r.method });
-    expect(res.status).toBe(200);
+    // ログインを求めない（本文がなければ 400 になるものもあるが、401・403 にはならない）
+    const res = await call(concrete(r.path), { method: r.method, body: r.method === "GET" ? undefined : {} });
+    expect([401, 403]).not.toContain(res.status);
+    expect(res.status).toBeLessThan(500);
   });
 });
 
@@ -73,7 +75,8 @@ describe("保護者モードでは、子供の操作ができない（403、D-02
 });
 
 describe("停止中・退会した家庭は使えない（403）", () => {
-  const routes = protectedRoutes.filter((r) => !r.allowInactive);
+  // 登録の途中（registering）は家庭がまだないので対象外
+  const routes = protectedRoutes.filter((r) => !r.allowInactive && r.who !== "registering");
   it.each(routes.map((r) => [label(r), r] as const))("%s", async (_, r) => {
     const fam = await newFamily();
     const key = await enterParentMode(fam);

@@ -1,4 +1,4 @@
-import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import pg from "pg";
 import { z } from "zod";
@@ -6,6 +6,10 @@ import { verifyAccessToken, type AuthClaims } from "./auth";
 import type { Env } from "./env";
 import { ApiError, errors } from "./errors";
 import { hashPin, issueParentKey, readParentKey, verifyPin } from "./parent-key";
+import { addMinutes, pinSchema, readJson, type AppEnv, type Ctx, type RouteSpec, type Session } from "./context";
+import { createHousehold, startSignup } from "./signup";
+
+export type { RouteSpec, Who } from "./context";
 
 /** 保護者モードの鍵の期限：最後の操作から30分（D-043） */
 export const PARENT_MODE_MINUTES = 30;
@@ -14,40 +18,7 @@ export const PIN_MAX_FAILURES = 5;
 /** パスワードでログインした直後とみなす時間（D-046） */
 export const AFTER_LOGIN_SECONDS = 5 * 60;
 
-/**
- * 操作する人（11 §4.1）
- * - public：ログイン不要
- * - either：ログインのトークンだけ（保護者・子供どちらでも）
- * - parent：トークン＋保護者モードの鍵
- * - child：トークン＋子供の ID（保護者モードの鍵があるときは拒否。D-025）
- */
-export type Who = "public" | "either" | "parent" | "child";
-
-export type Session = {
-  claims: AuthClaims;
-  guardianId: string;
-  householdId: string;
-  householdStatus: string;
-  isParentMode: boolean;
-  /** 子供モードの操作のときの子供 */
-  childId?: string;
-};
-
-type Vars = { db: pg.Client; now: Date; session: Session };
-export type AppEnv = { Bindings: Env; Variables: Vars };
-type Ctx = Context<AppEnv>;
-
-export type RouteSpec = {
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  path: string;
-  who: Who;
-  /** 停止中・退会した家庭でも呼べる（自分の状態を知るため） */
-  allowInactive?: boolean;
-  handler: (c: Ctx) => Promise<Response>;
-};
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const pinSchema = z.string().regex(/^\d{4}$/, "4桁の数字にしてください");
 
 // ---------------------------------------------------------------
 // エンドポイントの一覧（11 §5）。認可のテストはこの表から作る（13 §4.3）。
@@ -56,6 +27,8 @@ const pinSchema = z.string().regex(/^\d{4}$/, "4桁の数字にしてくださ�
 
 export const ROUTES: RouteSpec[] = [
   { method: "GET", path: "/v1/regions", who: "public", handler: listRegions },
+  { method: "POST", path: "/v1/signup", who: "public", handler: startSignup },
+  { method: "POST", path: "/v1/households", who: "registering", handler: createHousehold },
   { method: "GET", path: "/v1/me", who: "either", allowInactive: true, handler: getMe },
   { method: "PUT", path: "/v1/me/pin", who: "parent", handler: changePin },
   { method: "POST", path: "/v1/parent-mode", who: "either", handler: enterParentMode },
@@ -121,6 +94,9 @@ function authorize(spec: RouteSpec): MiddlewareHandler<AppEnv> {
     const token = /^Bearer (.+)$/.exec(c.req.header("Authorization") ?? "")?.[1];
     const claims = token ? await verifyAccessToken(c.env, token) : null;
     if (!claims || !UUID.test(claims.sub)) throw errors.unauthenticated();
+    c.set("claims", claims);
+    // 登録の途中：家庭はまだないので、ここから先の確かめは処理の中で行う
+    if (spec.who === "registering") return next();
 
     const g = await db.query<{ id: string; household_id: string; status: string }>(
       `select g.id, g.household_id, h.status
@@ -177,25 +153,6 @@ async function touchParentKey(c: Ctx, guardianId: string, now: Date): Promise<bo
   return r.rowCount === 1;
 }
 
-function addMinutes(d: Date, minutes: number) {
-  return new Date(d.getTime() + minutes * 60_000);
-}
-
-async function readJson<T>(c: Ctx, schema: z.ZodType<T>): Promise<T> {
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    throw errors.invalid({ body: "JSON で送ってください" });
-  }
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const fields: Record<string, string> = {};
-    for (const issue of parsed.error.issues) fields[issue.path.join(".") || "body"] = issue.message;
-    throw errors.invalid(fields);
-  }
-  return parsed.data;
-}
 
 // ---------------------------------------------------------------
 // 処理

@@ -25,6 +25,11 @@ export const errors = {
   recentLoginRequired: () => new ApiError(403, "recent_login_required", "PIN を入れてください"),
   pinIncorrect: () => new ApiError(403, "pin_incorrect", "PIN が違います"),
   pinLocked: () => new ApiError(403, "pin_locked", "PIN を続けて間違えたため、パスワードでログインし直してください"),
+  invitationInvalid: () => new ApiError(422, "invitation_invalid", "招待コードを確かめてください"),
+  signupPaused: () => new ApiError(422, "signup_paused", "いまは新しい登録を受け付けていません"),
+  signupNotFound: () => new ApiError(403, "signup_not_found", "登録の期限が切れました。招待コードから、もう一度登録してください"),
+  alreadyRegistered: () => new ApiError(409, "already_registered", "この家庭は、すでに登録されています"),
+  unavailable: () => new ApiError(503, "unavailable", "うまくいきませんでした。時間をおいて試してください"),
   notFound: () => new ApiError(404, "not_found", "見つかりません"),
   invalid: (fields: Record<string, string>) => new ApiError(400, "invalid_request", "入力を確かめてください", fields),
 };

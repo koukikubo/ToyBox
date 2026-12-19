@@ -8,6 +8,12 @@ export type Env = {
   AUTH_JWKS_URL: string;
   /** 保護者モードの鍵と PIN のハッシュに使う秘密の値（Workers の秘密の設定だけに置く） */
   PARENT_MODE_SECRET: string;
+  /** Supabase のプロジェクトの URL（https://<project>.supabase.co） */
+  SUPABASE_URL: string;
+  /** Supabase の秘密鍵（招待のメールを送るのに使う。Workers の秘密の設定だけに置く） */
+  SUPABASE_SECRET_KEY: string;
+  /** いまの利用規約の版。登録のときに、この版への同意を求める（FR-002） */
+  TERMS_VERSION: string;
   /** 画面のドメイン（CORS で許可する） */
   ALLOWED_ORIGIN: string;
 };

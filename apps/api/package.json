@@ -9,6 +9,7 @@
     "typecheck": "wrangler types >/dev/null && tsc --noEmit"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "@toy/db": "*",
     "@toy/shared": "*",
     "hono": "^5.0.3",

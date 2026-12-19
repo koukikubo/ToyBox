@@ -10,6 +10,24 @@ import { createTestDb } from "@toy/db/testing";
  */
 const JWKS_URL = "https://auth.test/auth/v1/.well-known/jwks.json";
 
+/**
+ * Supabase Auth の招待（supabase-js の inviteUserByEmail が呼ぶ POST /auth/v1/invite）の代わり。
+ * メールアドレスの先頭で結果を変える：exists@ はすでに登録済み、down@ は Supabase の障害。
+ */
+const INVITE_URL = "https://supabase.test/auth/v1/invite";
+
+async function fakeInvite(request: Request): Promise<Response> {
+  if (request.method !== "POST" || request.headers.get("apikey") !== "test-only-secret-key") {
+    return Response.json({ msg: "unauthorized" }, { status: 401 });
+  }
+  const { email } = (await request.json()) as { email: string };
+  if (email.startsWith("exists@")) {
+    return Response.json({ code: 422, error_code: "email_exists", msg: "already registered" }, { status: 422 });
+  }
+  if (email.startsWith("down@")) return Response.json({ msg: "unavailable" }, { status: 503 });
+  return Response.json({ id: crypto.randomUUID(), aud: "authenticated", role: "authenticated", email });
+}
+
 // テストのファイルごとに呼ばれるため、DB と鍵は1回だけ作って使い回す
 let shared: ReturnType<typeof prepare> | undefined;
 
@@ -40,6 +58,9 @@ export default defineConfig({
             AUTH_JWKS_URL: JWKS_URL,
             PARENT_MODE_SECRET: "test-only-parent-mode-secret",
             ALLOWED_ORIGIN: "https://app.test",
+            SUPABASE_URL: "https://supabase.test",
+            SUPABASE_SECRET_KEY: "test-only-secret-key",
+            TERMS_VERSION: "2027-01",
             // テストだけで使う：トークンを作るための秘密鍵
             TEST_PRIVATE_JWK: JSON.stringify(privateJwk),
           },
@@ -47,8 +68,9 @@ export default defineConfig({
             // テストだけで使う：データを用意するための管理者の接続
             TEST_ADMIN_DB: db.urls.admin,
           },
-          outboundService(request: Request) {
+          async outboundService(request: Request) {
             if (request.url === JWKS_URL) return Response.json({ keys: [publicJwk] });
+            if (new URL(request.url).origin + new URL(request.url).pathname === INVITE_URL) return fakeInvite(request);
             return new Response("外への通信はテストでは使わない", { status: 599 });
           },
         },
