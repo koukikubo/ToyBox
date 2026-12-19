@@ -195,7 +195,7 @@ child_profile_id、listing_id、created_at。**同じ子供が同じ出品を2�
 | status | 状態（工程8で確定） | 当事者 |
 | step_deadline_at | 今の段階の期限（BR-27） | 当事者 |
 | established_at, ended_at | 成立・終了の日時 | 当事者 |
-| version | 同時に更新されたことを見分ける番号（楽観的ロック。工程9で方式を確定） | — |
+| ~~version~~ | 工程9で不要と判断（状態の条件つき更新で検出する。10 §5.2、D-041） | — |
 | created_at | | — |
 
 **決まり**：申請した家庭と、申請を受けた家庭は別の家庭（BR-21）。
