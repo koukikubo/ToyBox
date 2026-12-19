@@ -62,8 +62,24 @@ export const NO_SHOW_WINDOW_DAYS = 90;
 export const NO_SHOW_SUSPEND_COUNT = 2;
 /** 1人の子供が同時に進められる、自分から出した申請 */
 export const MAX_ACTIVE_REQUESTS_PER_CHILD = 3;
+/** 1回の申請で選べるおもちゃの数（出す・もらう それぞれ。D-049） */
+export const MAX_ITEMS_PER_SIDE = 3;
 /** 1つの出品に同時に届いている（成立前の）申請 */
 export const MAX_PENDING_REQUESTS_PER_LISTING = 5;
+
+// ---------- 通報で出品を非公開にする基準（09 §5.1、D-040） ----------
+
+/** 重大な通報（子供の個人情報が写っている、禁止品・危険なもの）は1件で非公開 */
+export const SEVERE_REPORT_CATEGORIES = ["child_personal_info", "prohibited_item"] as const;
+export const SEVERE_REPORTS_TO_HIDE = 1;
+/** それ以外の通報は、別々の3家庭からで非公開（同じ家庭からの通報は1件と数える。BR-41） */
+export const REPORTING_HOUSEHOLDS_TO_HIDE = 3;
+/** 通報の回数の制限（11 §8：1家庭で1日に10件） */
+export const REPORTS_PER_DAY = 10;
+
+export function shouldHideListing(severeReports: number, reportingHouseholds: number): boolean {
+  return severeReports >= SEVERE_REPORTS_TO_HIDE || reportingHouseholds >= REPORTING_HOUSEHOLDS_TO_HIDE;
+}
 
 // ---------- 交換の状態遷移（BR-22〜BR-28） ----------
 
@@ -102,6 +118,11 @@ const TRANSITIONS: Partial<Record<ExchangeStatus, Partial<Record<ExchangeAction,
     report_no_show: "cancelled", // E-12
   },
 };
+
+/** 今の状態でその操作をしたときの、次の状態（できない操作なら undefined） */
+export function nextExchangeStatus(status: ExchangeStatus, action: ExchangeAction): ExchangeStatus | undefined {
+  return TRANSITIONS[status]?.[action];
+}
 
 /** その操作を、その人がしてよいか（認可。NFR-SE-02, NFR-SE-03） */
 export function canPerform(ex: Exchange, action: ExchangeAction, actor: Actor): boolean {
@@ -294,6 +315,9 @@ export function createExchangeRequest(
   const give = [...new Set(input.giveListingIds)];
   const get = [...new Set(input.getListingIds)];
   if (give.length === 0 || get.length === 0) return err("出すおもちゃと、もらうおもちゃを1つ以上えらんでください");
+  if (give.length > MAX_ITEMS_PER_SIDE || get.length > MAX_ITEMS_PER_SIDE) {
+    return err(`出すおもちゃと、もらうおもちゃは、それぞれ ${MAX_ITEMS_PER_SIDE}こ までです`);
+  }
 
   const find = (id: string) => state.listings.find((l) => l.id === id);
   const giveListings = give.map(find);

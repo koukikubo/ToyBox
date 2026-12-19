@@ -8,6 +8,8 @@ import { ApiError, errors } from "./errors";
 import { hashPin, issueParentKey, readParentKey, verifyPin } from "./parent-key";
 import { addMinutes, pinSchema, readJson, type AppEnv, type Ctx, type RouteSpec, type Session } from "./context";
 import { createHousehold, startSignup } from "./signup";
+import { getExchange, listExchanges, listMessages, performAction, requestExchange, sendMessage } from "./exchanges";
+import { createReport } from "./reports";
 import {
   addFavorite,
   approveListing,
@@ -65,6 +67,16 @@ export const ROUTES: RouteSpec[] = [
   { method: "GET", path: "/v1/favorites", who: "child", handler: listFavorites },
   { method: "PUT", path: "/v1/favorites/:listingId", who: "child", handler: addFavorite },
   { method: "DELETE", path: "/v1/favorites/:listingId", who: "child", handler: removeFavorite },
+  // 交換（11 §5.4）。子供の画面では X-Child-Id の子供の交換だけを返す（D-049）
+  { method: "POST", path: "/v1/exchanges", who: "child", handler: requestExchange },
+  { method: "GET", path: "/v1/exchanges", who: "either", handler: listExchanges },
+  { method: "GET", path: "/v1/exchanges/:id", who: "either", handler: getExchange },
+  // 操作ごとに、保護者か子供かを処理の中で確かめる（11 §5.4 の表）
+  { method: "POST", path: "/v1/exchanges/:id/actions", who: "either", handler: performAction },
+  { method: "GET", path: "/v1/exchanges/:id/messages", who: "parent", handler: listMessages },
+  { method: "POST", path: "/v1/exchanges/:id/messages", who: "parent", handler: sendMessage },
+  // 通報（11 §5.5）
+  { method: "POST", path: "/v1/reports", who: "parent", handler: createReport },
 ];
 
 export function createApp(routes: RouteSpec[] = ROUTES) {
@@ -149,9 +161,11 @@ function authorize(spec: RouteSpec): MiddlewareHandler<AppEnv> {
     };
 
     if (spec.who === "parent" && !isParentMode) throw errors.parentModeRequired();
-    if (spec.who === "child") {
-      if (isParentMode) throw errors.childModeRequired();
-      const childId = c.req.header("X-Child-Id") ?? "";
+    if (spec.who === "child" && isParentMode) throw errors.childModeRequired();
+    // 子供の操作では子供の ID が必須。「どちらでも」でも、子供モードで子供の ID が付いていれば確かめて使う
+    const childHeader = c.req.header("X-Child-Id");
+    if (spec.who === "child" || (spec.who === "either" && !isParentMode && childHeader !== undefined)) {
+      const childId = childHeader ?? "";
       const child = UUID.test(childId)
         ? await db.query("select 1 from app.child_profiles where id = $1 and household_id = $2 and status = 'active'", [
             childId,

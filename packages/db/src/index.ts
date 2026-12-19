@@ -1,1 +1,1 @@
-export { establishExchange, type EstablishInput, type EstablishResult } from "./establish";
+export { establishExchange, establishInTransaction, isReservationConflict, type EstablishInput, type EstablishResult } from "./establish";

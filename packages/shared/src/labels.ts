@@ -12,6 +12,7 @@ export const endReasonLabel: Record<EndReason, string> = {
   called_off: "その場で取りやめました",
   expired: "期限までに操作がなかったため、終了しました",
   other_exchange_established: "同じおもちゃで、別の交換が成立しました",
+  listing_withdrawn: "おもちゃが取り下げられました",
 };
 
 /** 保護者向けの表示 */

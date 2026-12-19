@@ -13,6 +13,7 @@ import {
   nextDeadline,
   processDeadlines,
   sendMessage,
+  shouldHideListing,
   withdrawListing,
   type Actor,
   type AppState,
@@ -78,6 +79,17 @@ describe("年齢帯（NFR-PR-07、D-048）", () => {
 
   it.each([["2025-01"], ["2014-12"], [null]] as const)("%s は年齢帯を出さない（2歳未満、12歳、生年月なし）", (birthMonth) => {
     expect(ageBand(birthMonth, now)).toBeNull();
+  });
+});
+
+describe("通報で出品を非公開にする基準（09 §5.1）", () => {
+  it.each([
+    [0, 0, false],
+    [1, 1, true], // 重大は1件
+    [0, 2, false], // その他は2家庭まで公開のまま
+    [0, 3, true], // 3家庭で非公開
+  ])("重大 %i 件・%i 家庭 → %s", (severe, households, hide) => {
+    expect(shouldHideListing(severe, households)).toBe(hide);
   });
 });
 

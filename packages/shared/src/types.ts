@@ -97,7 +97,8 @@ export type EndReason =
   | "no_show" // 相手が来なかった
   | "called_off" // その場で取りやめ
   | "expired" // 期限切れ（どの段階かは履歴の from で分かる）
-  | "other_exchange_established"; // 同じおもちゃで他の交換が成立
+  | "other_exchange_established" // 同じおもちゃで他の交換が成立
+  | "listing_withdrawn"; // 成立前に、おもちゃが取り下げられた（D-049）
 
 export interface Message {
   id: string;

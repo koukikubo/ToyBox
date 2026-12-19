@@ -2,7 +2,9 @@ import { ageBand, isEligibleAge, LISTING_DESCRIPTION_MAX, LISTING_NAME_MAX } fro
 import { z } from "zod";
 import { readJson, type Ctx } from "./context";
 import { ApiError, errors } from "./errors";
+import { invalidatePendingWith } from "./exchange-db";
 import { inspectImage } from "./image-format";
+import { notify } from "./notify";
 
 /** 写真1枚の大きさの上限（11 §7） */
 export const IMAGE_MAX_BYTES = 1024 * 1024;
@@ -25,20 +27,20 @@ const CONDITIONS = ["like_new", "good", "used"] as const;
  * - 同じ地域の家庭のもの（受け渡しは会って行うため）
  * - 出品した家庭が利用中で、「来なかった」報告による一時停止中でもない（申請に応じられないため）
  */
-const VISIBLE_TO_OTHERS = `
+export const VISIBLE_TO_OTHERS = `
       l.status = 'published'
   and l.household_id <> $1
   and h.region_id = (select region_id from app.households where id = $1)
   and h.status = 'active'
   and h.exchange_restricted_at is null`;
 
-const COVER_KEY = `(select i.object_key from app.listing_images i where i.listing_id = l.id order by i.position limit 1)`;
+export const COVER_KEY = `(select i.object_key from app.listing_images i where i.listing_id = l.id order by i.position limit 1)`;
 
-function imageUrl(c: Ctx, key: string | null) {
+export function imageUrl(c: Ctx, key: string | null) {
   return key ? `${c.env.IMAGE_BASE_URL}/${key}` : null;
 }
 
-function idParam(c: Ctx, name = "id"): string {
+export function idParam(c: Ctx, name = "id"): string {
   const id = c.req.param(name) ?? "";
   // 形の正しくない ID は、存在しないものと同じに扱う
   if (!UUID.test(id)) throw errors.notFound();
@@ -51,11 +53,11 @@ const PG_TIMESTAMPTZ = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2
 /** カーソル（11 §3.4）：最後の行の作成日時（DB の表記のまま）と ID */
 type Cursor = { at: string; id: string };
 
-function encodeCursor(at: string, id: string) {
+export function encodeCursor(at: string, id: string) {
   return btoa(JSON.stringify([at, id])).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function decodeCursor(raw: string | undefined): Cursor | undefined {
+export function decodeCursor(raw: string | undefined): Cursor | undefined {
   if (raw === undefined) return undefined;
   try {
     const json = atob(raw.replace(/-/g, "+").replace(/_/g, "/"));
@@ -69,7 +71,7 @@ function decodeCursor(raw: string | undefined): Cursor | undefined {
   throw errors.invalid({ cursor: "続きの位置が正しくありません" });
 }
 
-function readQuery<T>(c: Ctx, schema: z.ZodType<T>): T {
+export function readQuery<T>(c: Ctx, schema: z.ZodType<T>): T {
   const parsed = schema.safeParse(c.req.query());
   if (!parsed.success) {
     const fields: Record<string, string> = {};
@@ -79,7 +81,7 @@ function readQuery<T>(c: Ctx, schema: z.ZodType<T>): T {
   return parsed.data;
 }
 
-const limitSchema = z.coerce.number().int().min(1).max(PAGE_MAX).default(PAGE_DEFAULT);
+export const limitSchema = z.coerce.number().int().min(1).max(PAGE_MAX).default(PAGE_DEFAULT);
 
 /** 1件多く読み、続きがあるかを知る */
 function page<T extends { cursor_at: string; id: string }>(rows: T[], limit: number) {
@@ -347,6 +349,8 @@ export async function createListing(c: Ctx) {
       );
     }
     await db.query("delete from app.image_uploads where id = any($1::uuid[])", [input.imageIds]);
+    // 保護者に「出品の確認をお願いします」と知らせる（12 §7）
+    await notify(db, [session.householdId], "listing_requested", { listingId });
     await db.query("commit");
   } catch (e) {
     await db.query("rollback");
@@ -434,7 +438,19 @@ export async function rejectListing(c: Ctx) {
 }
 
 export async function withdrawListing(c: Ctx) {
-  await transition(c, idParam(c), ["pending_approval", "published"], "withdrawn");
+  const id = idParam(c);
+  const { db, now } = c.var;
+  await db.query("begin");
+  try {
+    await transition(c, id, ["pending_approval", "published"], "withdrawn");
+    // このおもちゃを含む、成立前の交換の申請は、すぐに終わらせる（D-049）。
+    // 出品の行は上の更新でロック済み（ロックの順番は「出品 → 交換」）
+    await invalidatePendingWith(db, [id], "listing_withdrawn", now);
+    await db.query("commit");
+  } catch (e) {
+    await db.query("rollback");
+    throw e;
+  }
   return c.body(null, 204);
 }
 

@@ -1,4 +1,4 @@
-import type { PoolClient } from "pg";
+import type { ClientBase } from "pg";
 import { HANDOVER_DEADLINE_DAYS } from "@toy/shared";
 
 /** 成立前の状態（他の交換が成立したら「無効」にする対象） */
@@ -36,28 +36,27 @@ export type EstablishInput = {
  *
  * client は、ほかの処理と共有していない1本の接続を渡す。
  */
-export async function establishExchange(client: PoolClient, input: EstablishInput): Promise<EstablishResult> {
-  const { exchangeId, householdId, now, idempotencyKey } = input;
+export async function establishExchange(client: ClientBase, input: EstablishInput): Promise<EstablishResult> {
   await client.query("begin");
   try {
-    const result = await establishInTransaction(client, exchangeId, householdId, now, idempotencyKey);
+    const result = await establishInTransaction(client, input);
     await client.query(result.ok ? "commit" : "rollback");
     return result;
   } catch (e) {
     await client.query("rollback");
     // 確保の一意制約（listing_reservations の主キー）に当たったら、同時の操作に負けたとして扱う
-    if (isUniqueViolation(e, "listing_reservations_pkey")) return { ok: false, reason: "reservation_conflict" };
+    if (isReservationConflict(e)) return { ok: false, reason: "reservation_conflict" };
     throw e;
   }
 }
 
-async function establishInTransaction(
-  client: PoolClient,
-  exchangeId: string,
-  householdId: string,
-  now: Date,
-  idempotencyKey: string | undefined,
-): Promise<EstablishResult> {
+/**
+ * 成立の処理だけを行う（begin・commit は呼ぶ側）。通知の予約など、同じトランザクションで
+ * 行いたい処理がある API から使う。ok: false のときは、呼ぶ側で必ず rollback する。
+ * 確保の一意制約に当たったときは例外になる（isReservationConflict で見分ける）。
+ */
+export async function establishInTransaction(client: ClientBase, input: EstablishInput): Promise<EstablishResult> {
+  const { exchangeId, householdId, now, idempotencyKey } = input;
   // 先に状態を見る（ロックはしない）。2回目の承認などを「状態の衝突」として正しく返すため。
   // ここを通っても、下の条件つき更新で最後にもう一度確かめる
   const current = await client.query<{ status: string; partner_household_id: string }>(
@@ -146,9 +145,12 @@ async function establishInTransaction(
     [exchangeId, householdId, idempotencyKey ?? null, now],
   );
 
-  // 通知の予約（notification_outbox）は、通知を作る段階で足す
-
   return { ok: true, invalidatedExchangeIds: invalidated.rows.map((r) => r.id) };
+}
+
+/** 確保の一意制約（listing_reservations の主キー）に当たった例外か */
+export function isReservationConflict(e: unknown): boolean {
+  return isUniqueViolation(e, "listing_reservations_pkey");
 }
 
 function isUniqueViolation(e: unknown, constraint: string): boolean {
