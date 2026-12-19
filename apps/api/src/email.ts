@@ -9,13 +9,15 @@ import type { NotificationTemplate } from "./notify";
 export type Email = { to: string; subject: string; text: string };
 
 /**
- * メールを送る部品。送信サービス（ADR-08）ごとに作る。
+ * メールを送る部品。送信サービス（ADR-08、D-050：Resend）ごとに作る。
  * - sent：送れた
  * - retry：一時的に送れなかった（時間をおいて送り直す）
+ * - quota：送信サービスの1日・1か月の上限に達した（回数に数えず、上限が戻るまで待つ）
  * - rejected：送り直しても送れない（宛先の誤りなど）
+ * idempotencyKey は、同じ通知を2回送らないためのキー（通知の ID）
  */
-export type EmailResult = "sent" | "retry" | "rejected";
-export type EmailSender = { send(email: Email): Promise<EmailResult> };
+export type EmailResult = "sent" | "retry" | "quota" | "rejected";
+export type EmailSender = { send(email: Email, idempotencyKey?: string): Promise<EmailResult> };
 
 type Payload = Record<string, string>;
 

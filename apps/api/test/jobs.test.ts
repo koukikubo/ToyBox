@@ -6,6 +6,7 @@ import {
   ANONYMIZED_CHILD,
   ANONYMIZED_HOUSEHOLD,
   EMAIL_MAX_ATTEMPTS,
+  nextQuotaReset,
   notifyDeadlinesSoon,
   runDaily,
   runDeadlines,
@@ -298,7 +299,24 @@ describe("通知メールの送信（T-06）", () => {
     expect(sent.filter((m) => m.to === address)).toHaveLength(1);
   });
 
-  it("送信サービスが決まるまでは、送らずに待たせる", async () => {
+  it("送信サービスの1日の上限に達したら、回数に数えず、上限が戻る時刻まで待たせる", async () => {
+    const f = await newFamily();
+    await (await admin()).query("update app.guardians set email = $2 where household_id = $1", [f.householdId, `q${f.householdId.slice(0, 8)}@example.com`]);
+    const id = await pendingFor(f);
+    const { deps } = fakeDeps({ email: () => "quota" });
+    const now = new Date();
+    await runNotifications(db, deps, now, 500);
+    const row = await outbox(id);
+    expect(row).toMatchObject({ status: "pending", attempts: 0 });
+    expect(row.next_attempt_at.toISOString()).toBe(nextQuotaReset(now).toISOString());
+    // 他のテストのものも、この回では送らずに待たせたので、元に戻しておく
+    await (await admin()).query(
+      "update app.notification_outbox set next_attempt_at = now() where status = 'pending' and next_attempt_at = $1",
+      [nextQuotaReset(now)],
+    );
+  });
+
+  it("送信サービスの設定がないときは、送らずに待たせる", async () => {
     const f = await newFamily();
     const id = await pendingFor(f);
     const { deps } = fakeDeps();

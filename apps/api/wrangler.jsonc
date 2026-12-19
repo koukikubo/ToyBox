@@ -27,7 +27,9 @@
     "TERMS_VERSION": "draft",
     "ALLOWED_ORIGIN": "http://localhost:3000",
     // 写真を配信する URL（img.<domain>）。検証環境・本番で置き換える
-    "IMAGE_BASE_URL": "http://localhost:8787/images"
+    "IMAGE_BASE_URL": "http://localhost:8787/images",
+    // 通知メールの送信元。Resend で確認したドメインのアドレスに置き換える（D-050）
+    "EMAIL_FROM": "Toy or Toy <noreply@example.com>"
   }
-  // PARENT_MODE_SECRET と SUPABASE_SECRET_KEY は秘密の設定（wrangler secret put）だけに置く。ここには書かない
+  // PARENT_MODE_SECRET、SUPABASE_SECRET_KEY、RESEND_API_KEY は秘密の設定（wrangler secret put）だけに置く。ここには書かない
 }

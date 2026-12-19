@@ -1,9 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
-import { renderEmail, isKnownTemplate, type EmailSender } from "./email";
+import { renderEmail, isKnownTemplate, type EmailResult, type EmailSender } from "./email";
 import type { Env } from "./env";
 import { invalidatePendingWith, lockListingsOf, releaseExchange } from "./exchange-db";
 import { notify } from "./notify";
+import { createResendSender } from "./resend";
 
 /**
  * 定期実行（11 §5.6、ADR-05、10 §5.4, §8.1）。
@@ -32,11 +33,17 @@ export function retryDelayMs(attempts: number) {
   return Math.min(5 * MINUTE_MS * 2 ** attempts, 12 * 60 * MINUTE_MS);
 }
 
+/** 送信サービスの1日の上限が戻る時刻（次の UTC の0時。少し余裕を持たせる） */
+export function nextQuotaReset(now: Date) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 5));
+  return d;
+}
+
 /** 送信を引き受けてから、送れたかどうかを書くまでの猶予。これを過ぎたら、次の回で送り直す */
 const EMAIL_LEASE_MS = 10 * MINUTE_MS;
 
 export type JobDeps = {
-  /** メールの送信。送信サービスが決まるまでは null（送らずに待たせる） */
+  /** メールの送信（Resend）。API キーがないときは null（送らずに待たせる） */
   email: EmailSender | null;
   /** Supabase Auth の利用者を消す */
   deleteAuthUser: (id: string) => Promise<"deleted" | "not_found" | "error">;
@@ -195,8 +202,8 @@ export async function notifyDeadlinesSoon(db: pg.ClientBase, now: Date, limit = 
  * 同時に2つ動いても、同じメールを2回送らない。送れなかったものは、間隔を空けて送り直す。
  */
 export async function runNotifications(db: pg.ClientBase, deps: JobDeps, now: Date, limit = JOB_BATCH) {
-  const result = { sent: 0, retry: 0, failed: 0 };
-  // 送信サービスが決まるまでは、送らずに待たせる（記録は残る）
+  const result = { sent: 0, retry: 0, failed: 0, waiting: 0 };
+  // 送信サービスの設定がないとき（手元・検証環境の準備前）は、送らずに待たせる（記録は残る）
   if (!deps.email) return result;
 
   const { rows } = await db.query<{ id: string; template: string; payload: Record<string, string>; attempts: number; email: string | null }>(
@@ -213,18 +220,28 @@ export async function runNotifications(db: pg.ClientBase, deps: JobDeps, now: Da
     [now, new Date(now.getTime() + EMAIL_LEASE_MS), limit],
   );
 
-  for (const n of rows) {
+  for (const [i, n] of rows.entries()) {
     // 退会後に宛先を消した、知らない種類：送れないので終わりにする
     if (!n.email || !isKnownTemplate(n.template)) {
       await mark(db, n.id, "failed", now);
       result.failed += 1;
       continue;
     }
-    let outcome: "sent" | "retry" | "rejected";
+    let outcome: EmailResult;
     try {
-      outcome = await deps.email.send(renderEmail(n.template, n.payload, n.email, deps.appOrigin));
+      outcome = await deps.email.send(renderEmail(n.template, n.payload, n.email, deps.appOrigin), n.id);
     } catch {
       outcome = "retry";
+    }
+    if (outcome === "quota") {
+      // 上限は UTC の0時に戻る。この回の残りも送れないので、まとめてその時刻まで待たせる（回数には数えない）
+      const waiting = rows.slice(i).map((r) => r.id);
+      await db.query("update app.notification_outbox set next_attempt_at = $2 where id = any($1::uuid[])", [
+        waiting,
+        nextQuotaReset(now),
+      ]);
+      result.waiting += waiting.length;
+      break;
     }
     if (outcome === "sent") {
       await mark(db, n.id, "sent", now);
@@ -421,8 +438,8 @@ export function productionDeps(env: Env): JobDeps {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   return {
-    // 送信サービス（ADR-08）を決めたら、ここで作る
-    email: null,
+    // 送信サービスは Resend（D-050）。API キーがなければ送らない（送信待ちのまま残す）
+    email: env.RESEND_API_KEY ? createResendSender(env.RESEND_API_KEY, env.EMAIL_FROM) : null,
     async deleteAuthUser(id) {
       const { error } = await supabase.auth.admin.deleteUser(id);
       if (!error) return "deleted";

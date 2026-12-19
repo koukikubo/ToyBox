@@ -18,6 +18,10 @@ export type Env = {
   IMAGES: R2Bucket;
   /** 写真を配信する URL（https://img.<domain>。11 §7） */
   IMAGE_BASE_URL: string;
+  /** Resend の API キー（通知メールの送信。D-050）。Workers の秘密の設定だけに置く。ない環境では送らない */
+  RESEND_API_KEY?: string;
+  /** 通知メールの送信元（例：Toy or Toy <noreply@<domain>>）。Resend で確認したドメインにする */
+  EMAIL_FROM: string;
   /** 画面のドメイン（CORS で許可する） */
   ALLOWED_ORIGIN: string;
 };
