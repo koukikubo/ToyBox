@@ -1,5 +1,6 @@
 "use client";
 
+import type { ExchangeStatus, ListingStatus, ToyCondition } from "@toy/shared";
 import { config } from "./config";
 import { supabase } from "./supabase";
 
@@ -45,7 +46,14 @@ export const childMode = {
   clear: () => store("local")?.removeItem(CHILD_ID),
 };
 
-type Options = { method?: string; body?: unknown; headers?: Record<string, string>; auth?: boolean };
+type Options = {
+  method?: string;
+  body?: unknown;
+  /** JSON にせず、そのまま送る（写真） */
+  raw?: Blob;
+  headers?: Record<string, string>;
+  auth?: boolean;
+};
 
 /**
  * API を呼ぶ。ログインのトークンと、保護者モードの鍵（なければ子供の ID）を付ける。
@@ -61,14 +69,15 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
     if (key) headers.set("X-Parent-Mode", key);
     else if (child) headers.set("X-Child-Id", child);
   }
-  if (opts.body !== undefined) headers.set("Content-Type", "application/json");
+  if (opts.raw) headers.set("Content-Type", opts.raw.type || "application/octet-stream");
+  else if (opts.body !== undefined) headers.set("Content-Type", "application/json");
 
   let res: Response;
   try {
     res = await fetch(`${config.apiUrl}${path}`, {
       method: opts.method ?? "GET",
       headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: opts.raw ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
     });
   } catch {
     throw new ApiError(0, "network", "つながりませんでした。電波のよいところで、もう一度ためしてください");
@@ -107,3 +116,37 @@ export type Me = {
 };
 export type Region = { id: string; name: string };
 export type Invitation = { code: string; status: "active" | "used" | "expired"; expiresAt: string; usedAt: string | null; createdAt: string };
+
+export type Category = { id: string; name: string };
+export type ListingCard = { id: string; name: string; categoryId: string; condition: ToyCondition; coverImageUrl: string | null; createdAt: string };
+export type Page<T> = { items: T[]; nextCursor: string | null };
+export type MyListing = ListingCard & { status: ListingStatus; child: { id: string; nickname: string } };
+export type ListingDetail = {
+  id: string;
+  name: string;
+  category: Category;
+  condition: ToyCondition;
+  description: string;
+  status: ListingStatus;
+  isMine: boolean;
+  images: { url: string; width: number; height: number }[];
+  child: { id?: string; nickname: string; avatar: string; ageBand: string | null };
+  isFavorite?: boolean;
+};
+export type ExchangeItem = { listingId: string; name: string; coverImageUrl: string | null };
+/** 交換（子供の画面に見せる項目だけ。D-049） */
+export type ChildExchange = {
+  id: string;
+  role: "requester" | "partner";
+  status: ExchangeStatus;
+  requesterChild: { id?: string; nickname: string; avatar: string; ageBand: string | null };
+  partnerChild: { id?: string; nickname: string; avatar: string; ageBand: string | null };
+  give: ExchangeItem[];
+  get: ExchangeItem[];
+  actions: string[];
+};
+
+/** 同じ操作を2回送っても1回分になるようにする鍵（Idempotency-Key。11 §3.5） */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}

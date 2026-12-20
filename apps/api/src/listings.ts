@@ -1,4 +1,4 @@
-import { ageBand, isEligibleAge, LISTING_DESCRIPTION_MAX, LISTING_NAME_MAX } from "@toy/shared";
+import { ageBand, IMAGE_MAX_BYTES, isEligibleAge, LISTING_DESCRIPTION_MAX, LISTING_IMAGES_MAX, LISTING_NAME_MAX } from "@toy/shared";
 import type { Context } from "hono";
 import { z } from "zod";
 import { readJson, type AppEnv, type Ctx } from "./context";
@@ -7,10 +7,7 @@ import { invalidatePendingWith } from "./exchange-db";
 import { inspectImage } from "./image-format";
 import { notify } from "./notify";
 
-/** 写真1枚の大きさの上限（11 §7） */
-export const IMAGE_MAX_BYTES = 1024 * 1024;
-/** 1つの出品の写真の枚数（FR-020、10 §10） */
-export const LISTING_IMAGES_MAX = 3;
+export { IMAGE_MAX_BYTES, LISTING_IMAGES_MAX };
 /** 一覧の件数（11 §3.4、D-041） */
 export const PAGE_DEFAULT = 20;
 export const PAGE_MAX = 50;
@@ -232,6 +229,13 @@ export async function getListing(c: Ctx) {
     [id],
   );
   const isMine = l.household_id === me;
+  // 子供の画面では、その子の「すき」に入っているかも返す（FR-033）
+  const { session } = c.var;
+  const favorite =
+    !session.isParentMode && session.childId
+      ? (await c.var.db.query("select 1 from app.favorites where child_profile_id = $1 and listing_id = $2", [session.childId, id]))
+          .rowCount === 1
+      : undefined;
   return c.json({
     id: l.id,
     name: l.name,
@@ -250,6 +254,7 @@ export async function getListing(c: Ctx) {
     },
     createdAt: l.created_at.toISOString(),
     publishedAt: l.published_at?.toISOString() ?? null,
+    ...(favorite !== undefined && { isFavorite: favorite }),
   });
 }
 

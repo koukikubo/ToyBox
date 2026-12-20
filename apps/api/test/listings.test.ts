@@ -502,6 +502,17 @@ describe("お気に入り（FR-033）", () => {
     expect(((await json(await call("/v1/favorites", opts))).items as unknown[]).length).toBe(0);
   });
 
+  it("子供の画面の詳細に「すき」に入っているかが出る。保護者の画面には出さない", async () => {
+    const me = await newFamily();
+    const id = await (await fixtures()).listing(fixtureOwner(await newFamily()));
+    const opts = { token: me.token, childId: me.childId };
+    expect((await json(await call(`/v1/listings/${id}`, opts))).isFavorite).toBe(false);
+    await call(`/v1/favorites/${id}`, { method: "PUT", ...opts });
+    expect((await json(await call(`/v1/listings/${id}`, opts))).isFavorite).toBe(true);
+    const key = await enterParentMode(me);
+    expect(await json(await call(`/v1/listings/${id}`, { token: me.token, parentKey: key }))).not.toHaveProperty("isFavorite");
+  });
+
   it("子供ごとに分かれている", async () => {
     const me = await newFamily();
     const sibling = await (await fixtures()).child(me.householdId);
