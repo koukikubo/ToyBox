@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChildEmpty, ChildShell, ChildTitle, RequireChild, ToyGrid } from "@/components/child-shell";
 import { ErrorText, Loading } from "@/components/ui";
 import { api, errorMessage, type Category, type Child, type ListingCard, type Page } from "@/lib/api";
@@ -32,19 +32,23 @@ function Search({ child }: { child: Child }) {
     return () => clearTimeout(t);
   }, [q]);
 
+  // 条件を変えたあとに、前の条件の応答が遅れて届いても使わない
+  const generation = useRef(0);
   const load = useCallback(
     async (cursor: string | null) => {
+      const mine = cursor ? generation.current : ++generation.current;
       const p = new URLSearchParams({ limit: "20" });
       if (query) p.set("q", query);
       if (cat) p.set("categoryId", cat);
       if (cursor) p.set("cursor", cursor);
       try {
         const r = await api<Page<ListingCard>>(`/v1/listings?${p}`);
+        if (mine !== generation.current) return;
         setItems((prev) => (cursor && prev ? [...prev, ...r.items] : r.items));
         setNext(r.nextCursor);
         setError(null);
       } catch (e) {
-        setError(errorMessage(e));
+        if (mine === generation.current) setError(errorMessage(e));
       }
     },
     [query, cat],

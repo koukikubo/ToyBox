@@ -126,8 +126,10 @@ function ChooseMine({ toyId, child, onSent }: { toyId: string; child: Child; onS
   const [picked, setPicked] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // 2回押しても申し込みが1つになるよう、この選び直しの間は同じ鍵を使う（09 T-03）
-  const [key] = useState(newIdempotencyKey);
+  // 2回押しても申し込みが1つになるよう、同じ内容の送り直しには同じ鍵を使う（09 T-03）。
+  // 結果が分からない（つながらなかった）ときは、選んだおもちゃを固定して、同じ内容でだけ送り直させる
+  const [key, setKey] = useState(newIdempotencyKey);
+  const [locked, setLocked] = useState<string[] | null>(null);
 
   useEffect(() => {
     api<Page<MyListing>>("/v1/my/listings?limit=50")
@@ -138,15 +140,24 @@ function ChooseMine({ toyId, child, onSent }: { toyId: string; child: Child; onS
   const send = async () => {
     setBusy(true);
     setError(null);
+    const ids = locked ?? picked;
     try {
       await api("/v1/exchanges", {
         method: "POST",
         headers: { "Idempotency-Key": key },
-        body: { giveListingIds: picked, getListingIds: [toyId] },
+        body: { giveListingIds: ids, getListingIds: [toyId] },
       });
       onSent();
     } catch (e) {
-      setError(errorMessage(e));
+      if (e instanceof ApiError && e.status === 0) {
+        setLocked(ids);
+        setError("つながらなかったよ。もういちど おしてね");
+      } else {
+        // 申し込みは作られなかった。選び直してよいので、次は新しい鍵で送る
+        setLocked(null);
+        setKey(newIdempotencyKey());
+        setError(errorMessage(e));
+      }
     } finally {
       setBusy(false);
     }
@@ -168,10 +179,11 @@ function ChooseMine({ toyId, child, onSent }: { toyId: string; child: Child; onS
           {mine.map((l) => {
             const on = picked.includes(l.id);
             const full = !on && picked.length >= MAX_ITEMS_PER_SIDE;
+            const frozen = locked !== null;
             return (
               <li key={l.id}>
                 <button
-                  disabled={full}
+                  disabled={full || frozen}
                   onClick={() => setPicked(on ? picked.filter((x) => x !== l.id) : [...picked, l.id])}
                   className={`relative flex w-full flex-col items-center rounded-2xl border-[3px] p-2 ${on ? "border-ink bg-sun" : "border-ink/20 bg-white"} ${full ? "opacity-40" : ""}`}
                   aria-pressed={on}
