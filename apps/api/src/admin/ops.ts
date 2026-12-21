@@ -97,10 +97,12 @@ export async function cancelExchange(a: AdminCtx, exchangeId: string) {
 export async function suspendHousehold(a: AdminCtx, householdId: string) {
   return inTransaction(a.db, async () => {
     const involved = `e.ended_at is null and (e.requester_household_id = $1 or e.partner_household_id = $1)`;
-    // 出品 → 交換 → 家庭の順にロックする
+    // 出品 → 交換 → 家庭の順にロックする。この家庭の出品もすべてロックし、同時に来た交換の申請
+    // （申請は出品をロックしてから保存する）と順番にする。申請は、この後で家庭の状態を見て断る
     await a.db.query(
       `select l.id from app.listings l
-        where l.id in (select i.listing_id from app.exchange_items i join app.exchanges e on e.id = i.exchange_id where ${involved})
+        where l.household_id = $1
+           or l.id in (select i.listing_id from app.exchange_items i join app.exchanges e on e.id = i.exchange_id where ${involved})
         order by l.id for update`,
       [householdId],
     );
@@ -154,12 +156,15 @@ function checkNote(note: string) {
 }
 
 async function lockListing(a: AdminCtx, listingId: string) {
+  // 先にロックだけを取り、確保と完了は次の文で読む（ロックを待つ間に交換が終わっても、新しい状態を見る）
+  const locked = await a.db.query("select 1 from app.listings where id = $1 for update", [listingId]);
+  if (locked.rowCount !== 1) throw new AdminRefusal("出品が見つかりません");
   const { rows } = await a.db.query<{ status: string; reserved: boolean; completed: boolean }>(
     `select l.status,
             exists (select 1 from app.listing_reservations r where r.listing_id = l.id) as reserved,
             exists (select 1 from app.exchange_items i join app.exchanges e on e.id = i.exchange_id
                      where i.listing_id = l.id and e.status = 'completed') as completed
-       from app.listings l where l.id = $1 for update of l`,
+       from app.listings l where l.id = $1`,
     [listingId],
   );
   if (!rows[0]) throw new AdminRefusal("出品が見つかりません");

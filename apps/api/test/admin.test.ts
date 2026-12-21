@@ -1,5 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { SignJWT, generateKeyPair, importJWK, type JWK } from "jose";
+import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { createAdminApp } from "../src/admin/app";
 import type { AdminEnv } from "../src/env";
@@ -204,6 +205,38 @@ describe("家庭の停止・解除（FR-081）", () => {
 
     expect((await adminCall(`/households/${est.a.householdId}/unsuspend`, { form: {} })).status).toBe(303);
     expect((await one<{ status: string }>("select status from app.households where id = $1", [est.a.householdId])).status).toBe("active");
+  });
+
+  it("停止の処理中に来た交換の申請は、停止が終わるのを待ってから断る", async () => {
+    const a = await newFamily();
+    const b = await newFamily();
+    const f = await fixtures();
+    const give = await f.listing(owner(a));
+    const get = await f.listing(owner(b));
+    // 停止の処理と同じロック（a の家庭の出品をすべて）を持ったまま、申請を送る
+    const lock = new pg.Client({ connectionString: testEnv.TEST_ADMIN_DB.connectionString });
+    await lock.connect();
+    try {
+      await lock.query("begin");
+      await lock.query("select id from app.listings where household_id = $1 order by id for update", [a.householdId]);
+      const pending = call("/v1/exchanges", {
+        method: "POST",
+        token: a.token,
+        childId: a.childId,
+        headers: { "Idempotency-Key": crypto.randomUUID() },
+        body: { giveListingIds: [give], getListingIds: [get] },
+      });
+      await new Promise((r) => setTimeout(r, 300));
+      await lock.query("update app.households set status = 'suspended', suspended_at = now() where id = $1", [a.householdId]);
+      await lock.query("commit");
+      const res = await pending;
+      expect(await errorCode(res)).toBe("household_inactive");
+    } finally {
+      lock.on("error", () => {});
+      await lock.end();
+    }
+    const n = await one<{ n: number }>("select count(*)::int as n from app.exchanges where requester_household_id = $1", [a.householdId]);
+    expect(n.n).toBe(0);
   });
 
   it("「来なかった」による一時停止を解除できる", async () => {
