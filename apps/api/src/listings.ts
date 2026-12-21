@@ -373,20 +373,41 @@ export async function createListing(c: Ctx) {
 
 const myListSchema = z.object({ cursor: z.string().max(200).optional(), limit: limitSchema });
 
+const LISTING_STATUSES = ["pending_approval", "published", "reserved", "hidden", "exchanged", "rejected", "withdrawn"] as const;
+
+/** 子供と状態で絞れる（家庭の出品が多くても、必要なものだけを1ページで受け取るため） */
+const myListingsSchema = myListSchema.extend({
+  childId: z.uuid().optional(),
+  status: z
+    .string()
+    .max(200)
+    .transform((v) => v.split(","))
+    .pipe(z.array(z.enum(LISTING_STATUSES)).min(1))
+    .optional(),
+});
+
 export async function listMyListings(c: Ctx) {
-  const input = readQuery(c, myListSchema);
+  const input = readQuery(c, myListingsSchema);
   const cursor = decodeCursor(input.cursor);
   const params: unknown[] = [c.var.session.householdId, input.limit + 1];
   let after = "";
+  if (input.childId) {
+    params.push(input.childId);
+    after += ` and l.child_profile_id = $${params.length}`;
+  }
+  if (input.status) {
+    params.push(input.status);
+    after += ` and l.status = any($${params.length}::text[])`;
+  }
   if (cursor) {
     params.push(cursor.at, cursor.id);
-    after = "and (l.created_at, l.id) < ($3::timestamptz, $4::uuid)";
+    after += ` and (l.created_at, l.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
   }
   const { rows } = await c.var.db.query<CardRow & { status: string; child_id: string; nickname: string }>(
     `select l.id, l.name, l.category_id, l.condition, l.status, l.created_at, l.created_at::text as cursor_at,
             ${COVER_KEY} as cover_key, ch.id as child_id, ch.nickname
        from app.listings l join app.child_profiles ch on ch.id = l.child_profile_id
-      where l.household_id = $1 ${after}
+      where l.household_id = $1${after}
       order by l.created_at desc, l.id desc
       limit $2`,
     params,

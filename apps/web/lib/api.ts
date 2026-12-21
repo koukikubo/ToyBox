@@ -120,6 +120,19 @@ export type Invitation = { code: string; status: "active" | "used" | "expired"; 
 export type Category = { id: string; name: string };
 export type ListingCard = { id: string; name: string; categoryId: string; condition: ToyCondition; coverImageUrl: string | null; createdAt: string };
 export type Page<T> = { items: T[]; nextCursor: string | null };
+
+/** 続きのページも順に読んで、全部をまとめて返す。条件で絞った一覧（数が限られるもの）にだけ使う */
+export async function apiAll<T>(path: string): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | null = null;
+  do {
+    const sep = path.includes("?") ? "&" : "?";
+    const r: Page<T> = await api<Page<T>>(cursor ? `${path}${sep}cursor=${encodeURIComponent(cursor)}` : path);
+    all.push(...r.items);
+    cursor = r.nextCursor;
+  } while (cursor);
+  return all;
+}
 export type MyListing = ListingCard & { status: ListingStatus; child: { id: string; nickname: string } };
 export type ListingDetail = {
   id: string;

@@ -484,6 +484,20 @@ describe("自分の家庭の出品（GET /v1/my/listings）", () => {
     expect(items.map((i) => i.id).sort()).toEqual([...mine].sort());
     expect(items.every((i) => i.child.id === fam.childId)).toBe(true);
   });
+
+  it("子供と状態で絞れる。知らない状態は 400", async () => {
+    const fam = await newFamily();
+    const f = await fixtures();
+    const sibling = await f.child(fam.householdId);
+    const published = await f.listing(fixtureOwner(fam), "published");
+    await f.listing(fixtureOwner(fam), "withdrawn");
+    await f.listing({ householdId: fam.householdId, childId: sibling }, "published");
+    const ids = async (q: string) =>
+      ((await json(await call(`/v1/my/listings?${q}`, { token: fam.token }))).items as { id: string }[]).map((i) => i.id);
+    expect(await ids(`childId=${fam.childId}&status=published`)).toEqual([published]);
+    expect((await ids(`childId=${fam.childId}&status=published,withdrawn`)).length).toBe(2);
+    expect((await call("/v1/my/listings?status=sold", { token: fam.token })).status).toBe(400);
+  });
 });
 
 // ---------------------------------------------------------------
