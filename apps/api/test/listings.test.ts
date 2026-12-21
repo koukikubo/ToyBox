@@ -484,6 +484,20 @@ describe("自分の家庭の出品（GET /v1/my/listings）", () => {
     expect(items.map((i) => i.id).sort()).toEqual([...mine].sort());
     expect(items.every((i) => i.child.id === fam.childId)).toBe(true);
   });
+
+  it("子供と状態で絞れる。知らない状態は 400", async () => {
+    const fam = await newFamily();
+    const f = await fixtures();
+    const sibling = await f.child(fam.householdId);
+    const published = await f.listing(fixtureOwner(fam), "published");
+    await f.listing(fixtureOwner(fam), "withdrawn");
+    await f.listing({ householdId: fam.householdId, childId: sibling }, "published");
+    const ids = async (q: string) =>
+      ((await json(await call(`/v1/my/listings?${q}`, { token: fam.token }))).items as { id: string }[]).map((i) => i.id);
+    expect(await ids(`childId=${fam.childId}&status=published`)).toEqual([published]);
+    expect((await ids(`childId=${fam.childId}&status=published,withdrawn`)).length).toBe(2);
+    expect((await call("/v1/my/listings?status=sold", { token: fam.token })).status).toBe(400);
+  });
 });
 
 // ---------------------------------------------------------------
@@ -500,6 +514,17 @@ describe("お気に入り（FR-033）", () => {
     expect((await call(`/v1/favorites/${id}`, { method: "DELETE", ...opts })).status).toBe(204);
     expect((await call(`/v1/favorites/${id}`, { method: "DELETE", ...opts })).status).toBe(204);
     expect(((await json(await call("/v1/favorites", opts))).items as unknown[]).length).toBe(0);
+  });
+
+  it("子供の画面の詳細に「すき」に入っているかが出る。保護者の画面には出さない", async () => {
+    const me = await newFamily();
+    const id = await (await fixtures()).listing(fixtureOwner(await newFamily()));
+    const opts = { token: me.token, childId: me.childId };
+    expect((await json(await call(`/v1/listings/${id}`, opts))).isFavorite).toBe(false);
+    await call(`/v1/favorites/${id}`, { method: "PUT", ...opts });
+    expect((await json(await call(`/v1/listings/${id}`, opts))).isFavorite).toBe(true);
+    const key = await enterParentMode(me);
+    expect(await json(await call(`/v1/listings/${id}`, { token: me.token, parentKey: key }))).not.toHaveProperty("isFavorite");
   });
 
   it("子供ごとに分かれている", async () => {

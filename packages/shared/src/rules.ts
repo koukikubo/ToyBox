@@ -470,6 +470,10 @@ export interface ListingInput {
   emoji: string;
 }
 
+/** 写真1枚の大きさの上限（11 §7） */
+export const IMAGE_MAX_BYTES = 1024 * 1024;
+/** 1つの出品の写真の枚数（FR-020、10 §10） */
+export const LISTING_IMAGES_MAX = 3;
 export const LISTING_NAME_MAX = 40;
 export const LISTING_DESCRIPTION_MAX = 300;
 

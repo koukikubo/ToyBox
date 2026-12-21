@@ -1,72 +1,108 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { PinScreen } from "@/components/parent-gate";
-import { Loading, Logo } from "@/components/ui";
-import { useMe } from "@/lib/account";
-import { childMode } from "@/lib/api";
-import { avatarEmoji } from "@/lib/avatar";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChildEmpty, ChildShell, ChildTitle, RequireChild, ToyGrid } from "@/components/child-shell";
+import { ErrorText, Loading } from "@/components/ui";
+import { api, errorMessage, type Category, type Child, type ListingCard, type Page } from "@/lib/api";
+import { CATEGORY_ICON } from "@/lib/icons";
 
-/**
- * 子供の画面（C-01）。おもちゃを見る・出す・交換する画面は第6段階の②で作る。
- * 保護者の画面へ戻るボタンは、子供がうっかり押さないよう 1 秒長押しにする（11 §2.4）
- */
+/** C-01 さがす（FR-030〜032）。同じ地域の、ほかの家庭のおもちゃ */
 export default function ChildHome() {
-  const me = useMe();
-  const router = useRouter();
-  const [pin, setPin] = useState(false);
-  const [childId, setChildId] = useState<string | null>(null);
-
-  useEffect(() => setChildId(childMode.get()), []);
-  const child = me?.children.find((c) => c.id === childId);
-
-  useEffect(() => {
-    if (me?.mode === "parent") router.replace("/parent/");
-  }, [me, router]);
-
-  if (!me) return <Loading />;
-  if (pin || !child) return <PinScreen onCancel={child ? () => setPin(false) : undefined} />;
-
-  return (
-    <div className="bg-pop-dots min-h-dvh pb-12">
-      <header className="flex items-center justify-between border-b-[3px] border-ink bg-white px-4 py-3">
-        <Logo />
-        <LongPress onDone={() => setPin(true)} />
-      </header>
-      <main className="space-y-4 p-5 text-center">
-        <p className="text-7xl" aria-hidden>{avatarEmoji(child.avatar)}</p>
-        <h1 className="text-3xl font-extrabold">{child.nickname} さん、こんにちは！</h1>
-        <div className="toy-card p-5">
-          <p className="font-bold">おもちゃを みる・だす がめんは、いま つくっているところです。</p>
-        </div>
-      </main>
-    </div>
-  );
+  return <RequireChild>{({ child }) => <Search child={child} />}</RequireChild>;
 }
 
-/** 1 秒押し続けると保護者の確認へ */
-function LongPress({ onDone }: { onDone: () => void }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [pressing, setPressing] = useState(false);
-  const start = () => {
-    setPressing(true);
-    timer.current = setTimeout(onDone, 1000);
-  };
-  const stop = () => {
-    setPressing(false);
-    if (timer.current) clearTimeout(timer.current);
-  };
+function Search({ child }: { child: Child }) {
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [cat, setCat] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<ListingCard[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<{ items: Category[] }>("/v1/categories")
+      .then((r) => setCategories(r.items))
+      .catch(() => undefined);
+  }, []);
+
+  // 文字を打つたびに呼ばないよう、少し待ってから探す
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim()), 400);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  // 条件を変えたあとに、前の条件の応答が遅れて届いても使わない
+  const generation = useRef(0);
+  const load = useCallback(
+    async (cursor: string | null) => {
+      const mine = cursor ? generation.current : ++generation.current;
+      const p = new URLSearchParams({ limit: "20" });
+      if (query) p.set("q", query);
+      if (cat) p.set("categoryId", cat);
+      if (cursor) p.set("cursor", cursor);
+      try {
+        const r = await api<Page<ListingCard>>(`/v1/listings?${p}`);
+        if (mine !== generation.current) return;
+        setItems((prev) => (cursor && prev ? [...prev, ...r.items] : r.items));
+        setNext(r.nextCursor);
+        setError(null);
+      } catch (e) {
+        if (mine === generation.current) setError(errorMessage(e));
+      }
+    },
+    [query, cat],
+  );
+  useEffect(() => {
+    setItems(null);
+    void load(null);
+  }, [load]);
+
   return (
-    <button
-      className={`toy-btn select-none text-xs ${pressing ? "bg-sky-light" : ""}`}
-      onPointerDown={start}
-      onPointerUp={stop}
-      onPointerLeave={stop}
-      onContextMenu={(e) => e.preventDefault()}
-      aria-label="保護者の画面へ（長押し）"
-    >
-      👪 おとな（長押し）
-    </button>
+    <ChildShell child={child} active="/child/">
+      <ChildTitle>おもちゃを さがそう</ChildTitle>
+      <label className="mt-4 flex items-center gap-2 rounded-2xl border-[3px] border-ink bg-white px-3">
+        <span aria-hidden className="text-2xl">🔍</span>
+        <input
+          className="min-h-14 w-full bg-transparent text-lg outline-none"
+          placeholder="なまえで さがす"
+          aria-label="なまえで さがす"
+          value={q}
+          maxLength={40}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </label>
+      <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-2">
+        {[null, ...categories].map((c) => {
+          const on = cat === (c?.id ?? null);
+          return (
+            <button
+              key={c?.id ?? "all"}
+              onClick={() => setCat(c?.id ?? null)}
+              aria-pressed={on}
+              className={`flex min-h-12 shrink-0 items-center gap-1 rounded-full border-[3px] border-ink px-4 text-base font-bold ${on ? "bg-sun shadow-[0_3px_0_var(--color-ink)]" : "bg-white"}`}
+            >
+              <span aria-hidden>{c ? (CATEGORY_ICON[c.name] ?? "✨") : "🌈"}</span>
+              {c?.name ?? "ぜんぶ"}
+            </button>
+          );
+        })}
+      </div>
+      <ErrorText error={error} />
+      {!items ? (
+        !error && <Loading />
+      ) : items.length === 0 ? (
+        <ChildEmpty icon="🙈">みつからなかったよ</ChildEmpty>
+      ) : (
+        <>
+          <ToyGrid items={items} />
+          {next && (
+            <button className="toy-btn toy-btn-lg mt-5 w-full" onClick={() => void load(next)}>
+              もっと みる
+            </button>
+          )}
+        </>
+      )}
+    </ChildShell>
   );
 }

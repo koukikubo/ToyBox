@@ -1,4 +1,4 @@
-import { ageBand, isEligibleAge, LISTING_DESCRIPTION_MAX, LISTING_NAME_MAX } from "@toy/shared";
+import { ageBand, IMAGE_MAX_BYTES, isEligibleAge, LISTING_DESCRIPTION_MAX, LISTING_IMAGES_MAX, LISTING_NAME_MAX } from "@toy/shared";
 import type { Context } from "hono";
 import { z } from "zod";
 import { readJson, type AppEnv, type Ctx } from "./context";
@@ -7,10 +7,7 @@ import { invalidatePendingWith } from "./exchange-db";
 import { inspectImage } from "./image-format";
 import { notify } from "./notify";
 
-/** 写真1枚の大きさの上限（11 §7） */
-export const IMAGE_MAX_BYTES = 1024 * 1024;
-/** 1つの出品の写真の枚数（FR-020、10 §10） */
-export const LISTING_IMAGES_MAX = 3;
+export { IMAGE_MAX_BYTES, LISTING_IMAGES_MAX };
 /** 一覧の件数（11 §3.4、D-041） */
 export const PAGE_DEFAULT = 20;
 export const PAGE_MAX = 50;
@@ -232,6 +229,13 @@ export async function getListing(c: Ctx) {
     [id],
   );
   const isMine = l.household_id === me;
+  // 子供の画面では、その子の「すき」に入っているかも返す（FR-033）
+  const { session } = c.var;
+  const favorite =
+    !session.isParentMode && session.childId
+      ? (await c.var.db.query("select 1 from app.favorites where child_profile_id = $1 and listing_id = $2", [session.childId, id]))
+          .rowCount === 1
+      : undefined;
   return c.json({
     id: l.id,
     name: l.name,
@@ -250,6 +254,7 @@ export async function getListing(c: Ctx) {
     },
     createdAt: l.created_at.toISOString(),
     publishedAt: l.published_at?.toISOString() ?? null,
+    ...(favorite !== undefined && { isFavorite: favorite }),
   });
 }
 
@@ -368,20 +373,41 @@ export async function createListing(c: Ctx) {
 
 const myListSchema = z.object({ cursor: z.string().max(200).optional(), limit: limitSchema });
 
+const LISTING_STATUSES = ["pending_approval", "published", "reserved", "hidden", "exchanged", "rejected", "withdrawn"] as const;
+
+/** 子供と状態で絞れる（家庭の出品が多くても、必要なものだけを1ページで受け取るため） */
+const myListingsSchema = myListSchema.extend({
+  childId: z.uuid().optional(),
+  status: z
+    .string()
+    .max(200)
+    .transform((v) => v.split(","))
+    .pipe(z.array(z.enum(LISTING_STATUSES)).min(1))
+    .optional(),
+});
+
 export async function listMyListings(c: Ctx) {
-  const input = readQuery(c, myListSchema);
+  const input = readQuery(c, myListingsSchema);
   const cursor = decodeCursor(input.cursor);
   const params: unknown[] = [c.var.session.householdId, input.limit + 1];
   let after = "";
+  if (input.childId) {
+    params.push(input.childId);
+    after += ` and l.child_profile_id = $${params.length}`;
+  }
+  if (input.status) {
+    params.push(input.status);
+    after += ` and l.status = any($${params.length}::text[])`;
+  }
   if (cursor) {
     params.push(cursor.at, cursor.id);
-    after = "and (l.created_at, l.id) < ($3::timestamptz, $4::uuid)";
+    after += ` and (l.created_at, l.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
   }
   const { rows } = await c.var.db.query<CardRow & { status: string; child_id: string; nickname: string }>(
     `select l.id, l.name, l.category_id, l.condition, l.status, l.created_at, l.created_at::text as cursor_at,
             ${COVER_KEY} as cover_key, ch.id as child_id, ch.nickname
        from app.listings l join app.child_profiles ch on ch.id = l.child_profile_id
-      where l.household_id = $1 ${after}
+      where l.household_id = $1${after}
       order by l.created_at desc, l.id desc
       limit $2`,
     params,
