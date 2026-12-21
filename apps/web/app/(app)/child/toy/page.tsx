@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ChildShell, RequireChild, ToyPhoto } from "@/components/child-shell";
 import { ErrorText, Loading } from "@/components/ui";
-import { api, ApiError, errorMessage, newIdempotencyKey, type Child, type ListingDetail, type MyListing, type Page } from "@/lib/api";
+import { api, apiAll, ApiError, errorMessage, newIdempotencyKey, type Child, type ListingDetail, type MyListing } from "@/lib/api";
 import { avatarEmoji } from "@/lib/avatar";
 import { CONDITION_ICON } from "@/lib/icons";
 
@@ -132,8 +132,8 @@ function ChooseMine({ toyId, child, onSent }: { toyId: string; child: Child; onS
   const [locked, setLocked] = useState<string[] | null>(null);
 
   useEffect(() => {
-    api<Page<MyListing>>("/v1/my/listings?limit=50")
-      .then((r) => setMine(r.items.filter((l) => l.child.id === child.id && l.status === "published")))
+    apiAll<MyListing>(`/v1/my/listings?childId=${child.id}&status=published&limit=50`)
+      .then(setMine)
       .catch((e) => setError(errorMessage(e)));
   }, [child.id]);
 

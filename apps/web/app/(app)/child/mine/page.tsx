@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ChildEmpty, ChildShell, ChildTitle, RequireChild, ToyPhoto } from "@/components/child-shell";
 import { ErrorText, Loading } from "@/components/ui";
-import { api, errorMessage, type Child, type MyListing, type Page } from "@/lib/api";
+import { apiAll, errorMessage, type Child, type MyListing } from "@/lib/api";
 
 const STATUS_COLOR: Partial<Record<ListingStatus, string>> = {
   pending_approval: "bg-sun",
@@ -13,6 +13,9 @@ const STATUS_COLOR: Partial<Record<ListingStatus, string>> = {
   reserved: "bg-sky",
   exchanged: "bg-tangerine-light",
 };
+
+/** 取り下げたもの以外を出す */
+const MINE_STATUSES = "pending_approval,published,reserved,hidden,exchanged,rejected";
 
 /** C-06 わたしの。その子が出したおもちゃと、その状態 */
 export default function Mine() {
@@ -23,8 +26,8 @@ function MinePage({ child }: { child: Child }) {
   const [items, setItems] = useState<MyListing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<Page<MyListing>>("/v1/my/listings?limit=50")
-      .then((r) => setItems(r.items.filter((l) => l.child.id === child.id && l.status !== "withdrawn")))
+    apiAll<MyListing>(`/v1/my/listings?childId=${child.id}&status=${MINE_STATUSES}&limit=50`)
+      .then(setItems)
       .catch((e) => setError(errorMessage(e)));
   }, [child.id]);
   return (
