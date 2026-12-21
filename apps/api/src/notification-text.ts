@@ -81,6 +81,11 @@ const TEMPLATES: Record<NotificationTemplate, { title: string; body: string; pat
     body: "通報で一時停止していた出品を、14日たったので取り下げました。内容を直してから、もう一度出品してください。",
     path: () => "/parent/",
   },
+  exchange_restriction_lifted: {
+    title: "交換の申し込みが、またできるようになりました",
+    body: "「相手が来なかった」という報告が続いたため止めていた、新しい交換の申し込みと承認が、またできるようになりました。受け渡しの約束は、必ず守ってください。また報告があると、ふたたび止まります。",
+    path: () => "/parent/",
+  },
 };
 
 export function isKnownTemplate(t: string): t is NotificationTemplate {

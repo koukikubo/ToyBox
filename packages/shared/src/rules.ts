@@ -96,6 +96,8 @@ export const AUTO_COMPLETE_DAYS = 7;
 /** 「来なかった」報告を数える期間と、一時停止になる回数（別の家庭から） */
 export const NO_SHOW_WINDOW_DAYS = 90;
 export const NO_SHOW_SUSPEND_COUNT = 2;
+/** 「来なかった」による一時停止を、自動で解く日数（D-057）。解いた後にまた報告されれば、また止まる */
+export const NO_SHOW_RESTRICTION_DAYS = 14;
 /** 1人の子供が同時に進められる、自分から出した申請 */
 export const MAX_ACTIVE_REQUESTS_PER_CHILD = 3;
 /** 1回の申請で選べるおもちゃの数（出す・もらう それぞれ。D-049） */

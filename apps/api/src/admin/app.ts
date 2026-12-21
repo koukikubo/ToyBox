@@ -386,7 +386,7 @@ async function householdDetail(c: C) {
 ${h.status === "active" ? html`<fieldset><legend>停止する（進行中の交換をすべてキャンセルし、相手に知らせる。FR-081）</legend>
 ${actionForm(`/households/${id}/suspend`, "停止する", { danger: true, confirm: "進行中の交換がすべてキャンセルされます" })}</fieldset>` : ""}
 ${h.status === "suspended" ? html`<fieldset><legend>停止を解除する（キャンセルした交換は戻りません）</legend>${actionForm(`/households/${id}/unsuspend`, "解除する")}</fieldset>` : ""}
-${h.exchange_restricted_at ? html`<fieldset><legend>一時停止を解除する（新しい申請と承認をできるようにする）</legend>${actionForm(`/households/${id}/lift-restriction`, "解除する")}</fieldset>` : ""}
+${h.exchange_restricted_at ? html`<fieldset><legend>一時停止を解除する（14日で自動で解けます。早めに解くとき）</legend>${actionForm(`/households/${id}/lift-restriction`, "解除する")}</fieldset>` : ""}
 <h2>交換（新しい20件）</h2>
 ${exchanges.rows.length === 0 ? html`<p class="note">ありません</p>` : html`<table><tr><th>交換</th><th>申し込んだ日時</th><th>相手</th><th>状態</th><th>終わり方</th></tr>
 ${exchanges.rows.map((e) => html`<tr><td>${exLink(e.id)}</td><td>${at(e.created_at)}</td><td>${hLink(e.other_id, e.other_name)}</td><td>${exchangeLabel(e.status)}</td><td>${reasonLabel(e.end_reason)}</td></tr>`)}</table>`}`, flash(c)),

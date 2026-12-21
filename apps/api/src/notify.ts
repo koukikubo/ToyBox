@@ -18,7 +18,8 @@ export type NotificationTemplate =
   | "child_turned_12" // 子供が12歳になった → その家庭（定期実行）
   | "listing_hidden" // 通報で出品を一時停止した → 出品した家庭（D-056）
   | "listing_removed" // 禁止事項の通報が続き、出品を削除した → 出品した家庭（D-056）
-  | "listing_hidden_ended"; // 一時停止から14日たち、取り下げた → 出品した家庭（定期実行。D-056）
+  | "listing_hidden_ended" // 一時停止から14日たち、取り下げた → 出品した家庭（定期実行。D-056）
+  | "exchange_restriction_lifted"; // 「来なかった」による一時停止を14日で解いた → その家庭（定期実行。D-057）
 
 /**
  * 通知を記録する（09 T-06）。状態の変更と同じトランザクションの中で呼ぶ。

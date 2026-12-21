@@ -1,5 +1,11 @@
 import type pg from "pg";
-import { AUTO_REMOVE_WINDOW_DAYS, LISTING_HIDDEN_DAYS, moderationOutcome, SEVERE_REPORT_CATEGORIES } from "@toy/shared";
+import {
+  AUTO_REMOVE_WINDOW_DAYS,
+  LISTING_HIDDEN_DAYS,
+  moderationOutcome,
+  NO_SHOW_RESTRICTION_DAYS,
+  SEVERE_REPORT_CATEGORIES,
+} from "@toy/shared";
 import { invalidatePendingWith, releaseExchange } from "./exchange-db";
 import { notify } from "./notify";
 
@@ -119,5 +125,19 @@ export async function endExpiredHidden(db: pg.ClientBase, now: Date, limit: numb
     await closeReports(db, l.id, `一時停止から${LISTING_HIDDEN_DAYS}日たったため、自動で取り下げ（D-056）`, now);
     await notify(db, [l.household_id], "listing_hidden_ended", { listingId: l.id }, now);
   }
+  return rows.length;
+}
+
+/** 「来なかった」による申し込みの一時停止を、14日たったら解く（定期実行。D-057） */
+export async function liftExpiredRestrictions(db: pg.ClientBase, now: Date, limit: number) {
+  const { rows } = await db.query<{ id: string }>(
+    `update app.households h set exchange_restricted_at = null, updated_at = $1
+      where h.id in (select id from app.households
+                      where exchange_restricted_at <= $1::timestamptz - make_interval(days => $2::int)
+                      order by exchange_restricted_at limit $3 for update skip locked)
+      returning h.id`,
+    [now, NO_SHOW_RESTRICTION_DAYS, limit],
+  );
+  if (rows.length > 0) await notify(db, rows.map((r) => r.id), "exchange_restriction_lifted", {}, now);
   return rows.length;
 }

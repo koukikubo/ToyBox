@@ -357,3 +357,25 @@ describe("一時停止した出品の取り下げ（D-056）", () => {
     expect(n.rowCount).toBe(1);
   });
 });
+
+describe("「来なかった」による一時停止の解除（D-057）", () => {
+  it("14日たった家庭の一時停止を解き、知らせる。14日たっていない家庭はそのまま", async () => {
+    const a = await newFamily();
+    const b = await newFamily();
+    const db0 = await admin();
+    await db0.query("update app.households set exchange_restricted_at = now() - interval '14 days 1 minute' where id = $1", [a.householdId]);
+    await db0.query("update app.households set exchange_restricted_at = now() - interval '13 days' where id = $1", [b.householdId]);
+    await runDaily(db, fakeDeps().deps, new Date());
+    const r = await db0.query<{ id: string; lifted: boolean }>(
+      "select id, exchange_restricted_at is null as lifted from app.households where id = any($1::uuid[])",
+      [[a.householdId, b.householdId]],
+    );
+    expect(Object.fromEntries(r.rows.map((x) => [x.id, x.lifted]))).toEqual({ [a.householdId]: true, [b.householdId]: false });
+    const n = await db0.query(
+      `select 1 from app.notification_outbox o join app.guardians g on g.id = o.guardian_id
+        where g.household_id = $1 and o.template = 'exchange_restriction_lifted'`,
+      [a.householdId],
+    );
+    expect(n.rowCount).toBe(1);
+  });
+});
