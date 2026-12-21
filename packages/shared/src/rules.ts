@@ -117,6 +117,21 @@ export function shouldHideListing(severeReports: number, reportingHouseholds: nu
   return severeReports >= SEVERE_REPORTS_TO_HIDE || reportingHouseholds >= REPORTING_HOUSEHOLDS_TO_HIDE;
 }
 
+/** 一時停止（非公開）の期間。過ぎたら出品を取り下げ、直して出し直してもらう（D-056） */
+export const LISTING_HIDDEN_DAYS = 14;
+/** 禁止事項（重大な種類）の通報を数える期間と、自動で削除する家庭の数（D-056） */
+export const AUTO_REMOVE_WINDOW_DAYS = 90;
+export const AUTO_REMOVE_REPORTING_HOUSEHOLDS = 3;
+
+/**
+ * 通報が基準に達した出品を、一時停止にするか削除するか（D-056）。
+ * その家庭の出品への禁止事項の通報が、90日の間に別の家庭から合わせて3件になったら削除する。
+ * 一時停止した出品は他の家庭から見えず、同じ出品に通報が重なりにくいため、家庭の出品全体で数える
+ */
+export function moderationOutcome(severeReportingHouseholds90d: number): "hidden" | "removed" {
+  return severeReportingHouseholds90d >= AUTO_REMOVE_REPORTING_HOUSEHOLDS ? "removed" : "hidden";
+}
+
 // ---------- 運営の確認（L-08、09 §5.3、D-055） ----------
 
 /**

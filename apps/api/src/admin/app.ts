@@ -197,7 +197,7 @@ async function home(c: C) {
   return c.html(
     layout("ホーム", html`
 <table><tr><th>対応中の通報</th><td><a href="/reports">${r.open_reports} 件</a></td></tr>
-<tr><th>非公開の出品</th><td>${r.hidden} 件</td></tr>
+<tr><th>一時停止の出品（14日で自動で取り下げ）</th><td>${r.hidden} 件</td></tr>
 <tr><th>「来なかった」で一時停止中の家庭</th><td>${r.restricted} 件</td></tr>
 <tr><th>停止中の家庭</th><td>${r.suspended} 件</td></tr></table>
 <h2>一時停止中の家庭（確認して解除するか決める。D-040 の5）</h2>
@@ -283,9 +283,9 @@ async function reportDetail(c: C) {
 <table><tr><th>名前</th><td>${x.name}</td></tr><tr><th>説明</th><td>${x.description}</td></tr>
 <tr><th>状態</th><td>${listingLabel(x.status)}</td></tr><tr><th>出品した家庭</th><td>${hLink(x.household_id, x.display_name)}</td></tr>
 <tr><th>この出品への対応中の通報</th><td>${x.open_reports} 件</td></tr>
-${ex.rows[0] ? html`<tr><th>確保している交換</th><td>${exLink(ex.rows[0].exchange_id)}（成立後の交換は続いています。止めるなら交換の画面から）</td></tr>` : ""}
+${ex.rows[0] ? html`<tr><th>確保している交換</th><td>${exLink(ex.rows[0].exchange_id)}</td></tr>` : ""}
 <tr><th>写真</th><td>${imgs.rows.map((i) => html`<img class="thumb" src="${c.env.API_ORIGIN}/images/${i.object_key}" alt="">`)}</td></tr></table>
-${x.status === "hidden" ? html`<fieldset><legend>問題なし：元に戻す（この出品への通報をすべて対応済みにする）</legend>
+${x.status === "hidden" ? html`<fieldset><legend>問題なし：14日を待たずに公開に戻す（この出品への通報をすべて対応済みにする）</legend>
 <form method="post" action="/listings/${x.id}/restore">${back}<label>対応の記録<textarea name="note" maxlength="1000"></textarea></label><button type="submit">元に戻す</button></form></fieldset>` : ""}
 ${["published", "hidden"].includes(x.status) ? html`<fieldset><legend>削除する（この出品への通報をすべて対応済みにする。成立前の交換は無効になる）</legend>
 <form method="post" action="/listings/${x.id}/remove">${back}<label>対応の記録<textarea name="note" maxlength="1000"></textarea></label>

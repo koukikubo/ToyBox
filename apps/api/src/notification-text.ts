@@ -65,6 +65,22 @@ const TEMPLATES: Record<NotificationTemplate, { title: string; body: string; pat
     body: "お子さんが12歳になったため、新しい出品と交換の申し込みはできなくなりました。進めている交換は、最後まで続けられます。",
     path: () => "/parent/",
   },
+  // 通報した家庭や、通報の中身は書かない（D-056）
+  listing_hidden: {
+    title: "出品を一時停止しました",
+    body: "お子さんの出品に通報があったため、14日の間、ほかの家庭から見えないようにしました。このおもちゃを使っていた交換は、終わりにしました。14日たつと出品は取り下げになります。写真や説明を見直して、もう一度出品してください。",
+    path: () => "/parent/",
+  },
+  listing_removed: {
+    title: "出品を削除しました",
+    body: "禁止されている内容（子供の顔や名前が写っている、禁止されているおもちゃなど）の通報が続いたため、お子さんの出品を削除しました。出品のきまりを確かめてください。",
+    path: () => "/parent/",
+  },
+  listing_hidden_ended: {
+    title: "一時停止していた出品を取り下げました",
+    body: "通報で一時停止していた出品を、14日たったので取り下げました。内容を直してから、もう一度出品してください。",
+    path: () => "/parent/",
+  },
 };
 
 export function isKnownTemplate(t: string): t is NotificationTemplate {

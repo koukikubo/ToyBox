@@ -89,7 +89,7 @@ describe("出品の通報と、自動で非公開にする基準（09 §5.1）",
     expect(await listingStatus(id)).toBe("hidden");
   });
 
-  it("成立前の交換は無効になり、成立後の交換はそのまま続く（09 §5.3）", async () => {
+  it("一時停止した時点で、成立の前後とも交換を終わりにし、お気に入りも外す。出品した家庭に知らせる（D-056）", async () => {
     const b = await newFamily();
     const f = await fixtures();
     const pendingToy = await f.listing(owner(b));
@@ -98,14 +98,43 @@ describe("出品の通報と、自動で非公開にする基準（09 §5.1）",
     const a2 = await newFamily();
     const pending = await exchangeBetween(a1, b, pendingToy, "pending");
     const est = await exchangeBetween(a2, b, reservedToy, "established");
+    await (await admin()).query("insert into app.favorites (child_profile_id, listing_id) values ($1, $2)", [a1.childId, pendingToy]);
 
     expect((await report(a1, { type: "listing", listingId: pendingToy }, "prohibited_item")).status).toBe(201);
     expect(await exchangeStatus(pending)).toEqual({ status: "invalidated", end_reason: "listing_hidden" });
+    expect((await (await admin()).query("select 1 from app.favorites where listing_id = $1", [pendingToy])).rowCount).toBe(0);
 
-    // 確保中のおもちゃも、交換の相手なら通報できる
+    // 確保中のおもちゃも、交換の相手なら通報できる。成立後の交換も終わり、相手のおもちゃは公開中に戻る
     expect((await report(a2, { type: "listing", listingId: reservedToy }, "prohibited_item")).status).toBe(201);
     expect(await listingStatus(reservedToy)).toBe("hidden");
-    expect((await exchangeStatus(est)).status).toBe("established");
+    expect(await exchangeStatus(est)).toEqual({ status: "cancelled", end_reason: "listing_hidden" });
+    const give = await (await admin()).query<{ listing_id: string }>(
+      "select listing_id from app.exchange_items where exchange_id = $1 and side = 'give'",
+      [est],
+    );
+    expect(await listingStatus(give.rows[0].listing_id)).toBe("published");
+    expect((await (await admin()).query("select 1 from app.listing_reservations where exchange_id = $1", [est])).rowCount).toBe(0);
+    const notes = await (await admin()).query<{ template: string }>(
+      `select o.template from app.notification_outbox o join app.guardians g on g.id = o.guardian_id
+        where g.household_id = $1 and o.template = 'listing_hidden'`,
+      [b.householdId],
+    );
+    expect(notes.rowCount).toBe(2);
+  });
+
+  it("その家庭の出品への禁止事項の通報が、90日で別の家庭から3件になったら、一時停止ではなく削除する（D-056）", async () => {
+    const b = await newFamily();
+    const f = await fixtures();
+    const toys = [await f.listing(owner(b)), await f.listing(owner(b)), await f.listing(owner(b))];
+    const reporters = [await newFamily(), await newFamily(), await newFamily()];
+    for (let i = 0; i < 2; i++) {
+      expect((await report(reporters[i], { type: "listing", listingId: toys[i] }, "child_personal_info")).status).toBe(201);
+      expect(await listingStatus(toys[i])).toBe("hidden");
+    }
+    expect((await report(reporters[2], { type: "listing", listingId: toys[2] }, "prohibited_item")).status).toBe(201);
+    expect(await listingStatus(toys[2])).toBe("removed");
+    const r = await (await admin()).query<{ status: string }>("select status from app.reports where target_listing_id = $1", [toys[2]]);
+    expect(r.rows[0].status).toBe("resolved");
   });
 
   it("自分の出品・見えない出品・ない出品は通報できない（404）", async () => {

@@ -336,3 +336,24 @@ describe("1日1回の削除（10 §8.1、08 §5、D-047、D-048）", () => {
     expect((await db0.query("select 1 from app.report_message_evidence where report_id = $1", [report.rows[0].id])).rowCount).toBe(0);
   });
 });
+
+describe("一時停止した出品の取り下げ（D-056）", () => {
+  it("一時停止から14日たった出品を取り下げ、出品した家庭に知らせる。14日たっていないものは残す", async () => {
+    const fam = await newFamily();
+    const f = await fixtures();
+    const old = await f.listing(owner(fam), "hidden");
+    const fresh = await f.listing(owner(fam), "hidden");
+    const db0 = await admin();
+    await db0.query("update app.listings set hidden_at = now() - interval '14 days 1 minute' where id = $1", [old]);
+    await db0.query("update app.listings set hidden_at = now() - interval '13 days' where id = $1", [fresh]);
+    await runDaily(db, fakeDeps().deps, new Date());
+    const st = await db0.query<{ id: string; status: string }>("select id, status from app.listings where id = any($1::uuid[])", [[old, fresh]]);
+    expect(Object.fromEntries(st.rows.map((r) => [r.id, r.status]))).toEqual({ [old]: "withdrawn", [fresh]: "hidden" });
+    const n = await db0.query(
+      `select 1 from app.notification_outbox o join app.guardians g on g.id = o.guardian_id
+        where g.household_id = $1 and o.template = 'listing_hidden_ended' and o.payload->>'listingId' = $2`,
+      [fam.householdId, old],
+    );
+    expect(n.rowCount).toBe(1);
+  });
+});

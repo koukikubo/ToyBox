@@ -2,6 +2,7 @@ import pg from "pg";
 import type { Env } from "./env";
 import { invalidatePendingWith, lockListingsOf, releaseExchange } from "./exchange-db";
 import { notify } from "./notify";
+import { endExpiredHidden } from "./moderation";
 import { deleteAuthUser } from "./supabase-admin";
 
 /**
@@ -185,6 +186,8 @@ export async function runDaily(db: pg.ClientBase, deps: JobDeps, now: Date) {
     unusedImages: () => deleteUnusedImages(db, deps, now),
     anonymized: () => anonymizeWithdrawn(db, deps, now),
     childrenTurned12: () => notifyChildrenTurned12(db, now),
+    // 一時停止から14日たった出品を取り下げる（D-056）
+    hiddenListings: () => endExpiredHidden(db, now, JOB_BATCH * 5),
     oldNotifications: () => deleteCount(db, "delete from app.notification_outbox where created_at < $1", [ago(now, 30 * DAY_MS)]),
     oldEvidence: () =>
       deleteCount(

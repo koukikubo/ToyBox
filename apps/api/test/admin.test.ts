@@ -285,16 +285,14 @@ describe("通報の対応（FR-080、L-08）", () => {
     expect(await one("select status, resolution from app.reports where id = $1", [r.id])).toEqual({ status: "resolved", resolution: "確認した" });
   });
 
-  it("成立した交換で確保中のまま非公開になったら、確保中に戻す。削除は交換を止めてから", async () => {
+  it("成立した交換のおもちゃが一時停止になったら、交換は終わっているので、戻すと公開中になる（D-056）", async () => {
     const p = await established();
     // 確保中のおもちゃを通報できるのは、交換の相手だけ
     await report(p.a, p.get);
     expect(await listingStatus(p.get)).toBe("hidden");
-    // 成立後の交換は続く（09 §5.3）
-    expect((await exchange(p.id)).status).toBe("established");
-    expect((await adminCall(`/listings/${p.get}/remove`, { form: { confirm: "yes" } })).status).toBe(409);
+    expect(await exchange(p.id)).toEqual({ status: "cancelled", end_reason: "listing_hidden" });
     expect((await adminCall(`/listings/${p.get}/restore`, { form: {} })).status).toBe(303);
-    expect(await listingStatus(p.get)).toBe("reserved");
+    expect(await listingStatus(p.get)).toBe("published");
   });
 
   it("削除すると、その出品を含む成立前の交換は無効になる", async () => {
