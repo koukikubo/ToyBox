@@ -106,3 +106,16 @@ const deadlineFormat = new Intl.DateTimeFormat("ja-JP", {
 export function formatJst(d: Date): string {
   return deadlineFormat.format(d);
 }
+
+/** 通報の種類（11 §5.5、FR-070）。重大なもの（SEVERE_REPORT_CATEGORIES）は先に並べる */
+export const REPORT_CATEGORY_LABEL = {
+  child_personal_info: "子供の顔・名前・学校・住所などが写っている、書かれている",
+  prohibited_item: "禁止されているおもちゃ",
+  not_as_pictured: "写真や説明と違った",
+  message_violation: "メッセージの内容が不適切（外部の SNS への誘導など）",
+  other: "そのほか",
+} as const;
+export type ReportCategory = keyof typeof REPORT_CATEGORY_LABEL;
+
+/** その場で取りやめた理由（Q-186） */
+export const CALL_OFF_REASON_LABEL = { not_as_pictured: "写真や説明と違った", other: "そのほか" } as const;

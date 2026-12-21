@@ -1,6 +1,6 @@
 "use client";
 
-import type { ExchangeStatus, ListingStatus, ToyCondition } from "@toy/shared";
+import type { EndReason, ExchangeStatus, ListingStatus, ToyCondition } from "@toy/shared";
 import { config } from "./config";
 import { supabase } from "./supabase";
 
@@ -150,3 +150,16 @@ export type ChildExchange = {
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
+
+/** 交換（保護者の画面。子供の画面より項目が多い。11 §5.4） */
+export type ParentExchange = ChildExchange & {
+  otherHousehold: { displayName: string };
+  endReason: EndReason | null;
+  stepDeadlineAt: string | null;
+  establishedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  receipt: { mine: boolean; other: boolean };
+};
+export type Message = { id: string; body: string; mine: boolean; sentAt: string };
+export type Notification = { id: string; title: string; body: string; path: string; createdAt: string; read: boolean };
