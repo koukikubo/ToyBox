@@ -4,7 +4,7 @@ import { exchangeStatusChildLabel, isActive } from "@toy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { ChildShell, ChildTitle, incomingCount, RequireChild, ToyPhoto } from "@/components/child-shell";
 import { EmptyNote, ErrorText, Loading } from "@/components/ui";
-import { api, errorMessage, newIdempotencyKey, type Child, type ChildExchange, type ExchangeItem, type Page } from "@/lib/api";
+import { api, apiAll, errorMessage, newIdempotencyKey, type Child, type ChildExchange, type ExchangeItem, type Page } from "@/lib/api";
 import { avatarEmoji } from "@/lib/avatar";
 
 /** C-05 とどいた（FR-041）。届いた申し込みに「いいよ」「いやだ」で答え、交換のようすを見る */
@@ -21,10 +21,10 @@ function InboxPage({ child }: { child: Child }) {
   const load = useCallback(async () => {
     try {
       const [a, e] = await Promise.all([
-        api<Page<ChildExchange>>("/v1/exchanges?state=active&limit=50"),
+        apiAll<ChildExchange>("/v1/exchanges?state=active&limit=50"),
         api<Page<ChildExchange>>("/v1/exchanges?state=ended&limit=20"),
       ]);
-      setActive(a.items);
+      setActive(a);
       setEnded(e.items);
     } catch (e) {
       setError(errorMessage(e));
