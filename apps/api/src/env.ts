@@ -19,3 +19,14 @@ export type Env = {
   /** 画面のドメイン（CORS で許可する） */
   ALLOWED_ORIGIN: string;
 };
+
+/** 管理画面の Worker（toy-admin）の設定（11 §6、D-055）。wrangler.admin.jsonc */
+export type AdminEnv = {
+  HYPERDRIVE: Hyperdrive;
+  /** Cloudflare Access のチームのアドレス（https://<チーム名>.cloudflareaccess.com） */
+  ACCESS_TEAM_DOMAIN: string;
+  /** Cloudflare Access のアプリケーションの AUD タグ（トークンの対象） */
+  ACCESS_AUD: string;
+  /** 写真を配る API のアドレス（https://toy-api.<アカウント>.workers.dev） */
+  API_ORIGIN: string;
+};

@@ -366,13 +366,14 @@ MVP では、画面を開いたとき、戻ってきたときに取り直しま�
 
 | 項目 | 方針 |
 |---|---|
-| 場所 | 別のホスト（`admin.<domain>`）。API も `admin.<domain>/admin/v1/...` に分ける |
-| 認証 | **Cloudflare Access** で守る（A-09）。運営者は GitHub のアカウント（2段階認証が必須。D-041）でログインする。API は Access の署名つきトークンを確かめ、`admins` に登録された人だけを通す |
+| 場所 | （D-055）API とは別の Worker（`toy-admin`。`toy-admin.<アカウント>.workers.dev`）。独自ドメインがないため（D-051）、workers.dev のアドレス全体を Access で守る。画面は Worker が HTML を返し、操作はフォームの POST（Origin を確かめる）。（変更前の案：`admin.<domain>/admin/v1/...`） |
+| 認証 | **Cloudflare Access** で守る（A-09）。運営者は GitHub のアカウント（2段階認証が必須。D-041）でログインする。Worker は Access の署名つきトークン（`Cf-Access-Jwt-Assertion`）の署名・発行者（チームのアドレス）・対象（AUD タグ）を確かめ、`admins` に登録されたメールアドレスの人だけを通す。**実装**：`apps/api/src/admin/`（access.ts・ops.ts・app.ts）、`wrangler.admin.jsonc` |
 | 理由 | 管理画面のログインと2段階認証を自作しなくてよい。無料プランで使える |
 | 記録 | 運営者の操作と、個人情報・通報されたメッセージの閲覧は、すべて監査ログに残す（NFR-PR-06） |
 
 | メソッドとパス | 内容 | 要件 |
 |---|---|---|
+| （D-055）下の表の操作は、管理画面の HTML のページとフォームとして作った（パスは `/reports`、`/households/{id}` など。`/admin/v1` の API は作らない） | | |
 | GET /admin/v1/reports、GET /admin/v1/reports/{id} | 通報の一覧と詳細 | FR-080 |
 | POST /admin/v1/reports/{id}/resolve | 対応する（公開に戻す、削除、家庭の停止、通報した家庭の停止など） | FR-080, 081 |
 | GET /admin/v1/reports/{id}/evidence | 通報されたメッセージの証拠を見る。**見てよい条件は法令の確認後に決める（Q-059, Q-167）。決まるまでは無効にしておく** | FR-084 |

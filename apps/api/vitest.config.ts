@@ -19,6 +19,8 @@ const JWKS_URL = "https://auth.test/auth/v1/.well-known/jwks.json";
  * - GET /__test/log：テストから、消した利用者とパスキーを確かめる
  */
 const SUPABASE = "https://supabase.test";
+/** 管理画面のテスト：Cloudflare Access のチームの公開鍵の URL（テストの鍵を返す） */
+const ACCESS_CERTS_URL = "https://team.test/cdn-cgi/access/certs";
 const deletedUsers: string[] = [];
 const deletedPasskeys: string[] = [];
 const PASSKEY_IDS = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
@@ -105,6 +107,10 @@ export default defineConfig({
             SUPABASE_URL: "https://supabase.test",
             SUPABASE_SECRET_KEY: "test-only-secret-key",
             TERMS_VERSION: "2027-01",
+            // 管理画面（toy-admin）の設定。テストでは同じ鍵で Access のトークンも作る
+            ACCESS_TEAM_DOMAIN: "https://team.test",
+            ACCESS_AUD: "test-access-aud",
+            API_ORIGIN: "https://api.test",
             // テストだけで使う：トークンを作るための秘密鍵
             TEST_PRIVATE_JWK: JSON.stringify(privateJwk),
           },
@@ -113,7 +119,7 @@ export default defineConfig({
             TEST_ADMIN_DB: db.urls.admin,
           },
           async outboundService(request: Request) {
-            if (request.url === JWKS_URL) return Response.json({ keys: [publicJwk] });
+            if (request.url === JWKS_URL || request.url === ACCESS_CERTS_URL) return Response.json({ keys: [publicJwk] });
             if (new URL(request.url).origin === SUPABASE) return fakeSupabase(request);
             return new Response("外への通信はテストでは使わない", { status: 599 });
           },

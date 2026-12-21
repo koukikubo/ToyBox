@@ -10,6 +10,8 @@ import {
   isEligibleAge,
   isFamilySuspended,
   isVisibleTo,
+  mayRemoveListing,
+  statusAfterRestore,
   nextDeadline,
   processDeadlines,
   sendMessage,
@@ -400,5 +402,21 @@ describe("件数の上限と年齢（D-040）", () => {
     s = step(s, "confirm_receipt", parentA);
     s = step(s, "confirm_receipt", parentB);
     expect(ex(s).status).toBe("completed");
+  });
+});
+
+describe("運営の確認（L-08、09 §5.3）", () => {
+  it("非公開から戻す先：確保中 → 確保中、非公開の間に交換が完了 → 交換済み、それ以外 → 公開中", () => {
+    expect(statusAfterRestore({ reserved: true, exchangeCompleted: false })).toBe("reserved");
+    expect(statusAfterRestore({ reserved: false, exchangeCompleted: true })).toBe("exchanged");
+    expect(statusAfterRestore({ reserved: false, exchangeCompleted: false })).toBe("published");
+  });
+
+  it("削除できるのは公開中・非公開で、成立した交換に確保されていないもの", () => {
+    expect(mayRemoveListing({ status: "hidden", reserved: false })).toBe(true);
+    expect(mayRemoveListing({ status: "published", reserved: false })).toBe(true);
+    expect(mayRemoveListing({ status: "hidden", reserved: true })).toBe(false);
+    expect(mayRemoveListing({ status: "reserved", reserved: true })).toBe(false);
+    expect(mayRemoveListing({ status: "exchanged", reserved: false })).toBe(false);
   });
 });

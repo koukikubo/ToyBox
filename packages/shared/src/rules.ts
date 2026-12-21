@@ -117,6 +117,25 @@ export function shouldHideListing(severeReports: number, reportingHouseholds: nu
   return severeReports >= SEVERE_REPORTS_TO_HIDE || reportingHouseholds >= REPORTING_HOUSEHOLDS_TO_HIDE;
 }
 
+// ---------- 運営の確認（L-08、09 §5.3、D-055） ----------
+
+/**
+ * 運営が「問題なし」とした非公開の出品を、どの状態に戻すか（L-08）。
+ * - 成立した交換で確保されたままなら「確保中」
+ * - 非公開の間に、その交換が完了していれば「交換済み」（受け渡しは済んでいる）
+ * - それ以外は「公開中」
+ */
+export function statusAfterRestore(s: { reserved: boolean; exchangeCompleted: boolean }): "reserved" | "exchanged" | "published" {
+  if (s.reserved) return "reserved";
+  if (s.exchangeCompleted) return "exchanged";
+  return "published";
+}
+
+/** 運営が出品を削除してよいか。成立した交換で確保中なら、先に交換を止める（09 §5.3：運営のキャンセル） */
+export function mayRemoveListing(s: { status: string; reserved: boolean }): boolean {
+  return ["published", "hidden"].includes(s.status) && !s.reserved;
+}
+
 // ---------- 交換の状態遷移（BR-22〜BR-28） ----------
 
 export const ACTIVE_STATUSES: readonly ExchangeStatus[] = [

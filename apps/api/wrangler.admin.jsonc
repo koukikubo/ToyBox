@@ -1,0 +1,21 @@
+// 管理画面の Worker の設定（11 §6、D-055）。API とは別の Worker にして、workers.dev のアドレス全体を
+// Cloudflare Access で守る（Workers の設定 → Domains & Routes → workers.dev の「Enable Cloudflare Access」）。
+// 公開：npx wrangler deploy -c wrangler.admin.jsonc
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "toy-admin",
+  "main": "src/admin/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // API と同じ DB（同じ Hyperdrive）を使う
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+  // プレビュー用のアドレスは作らない（Access をかけ忘れないように）
+  "preview_urls": false,
+  "vars": {
+    // Access を有効にしたら、Zero Trust の画面に出るチームのアドレスと AUD タグに置き換える
+    "ACCESS_TEAM_DOMAIN": "https://example.cloudflareaccess.com",
+    "ACCESS_AUD": "replace-with-access-aud-tag",
+    // 写真を配る API のアドレス（https://toy-api.<アカウント>.workers.dev）
+    "API_ORIGIN": "https://toy-api.example.workers.dev"
+  }
+}
