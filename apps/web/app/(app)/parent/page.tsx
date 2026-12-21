@@ -9,7 +9,7 @@ import { RequireParent } from "@/components/parent-gate";
 import { ExchangeCard, isDeadlineSoon, needsMe, useExchangeAction } from "@/components/parent-exchange";
 import { EmptyNote, ErrorText, Loading, ParentPage } from "@/components/ui";
 import { useAccount } from "@/lib/account";
-import { api, errorMessage, type Me, type MyListing, type Page, type ParentExchange } from "@/lib/api";
+import { api, apiAll, errorMessage, type Me, type MyListing, type ParentExchange } from "@/lib/api";
 import { avatarEmoji } from "@/lib/avatar";
 
 /** P-01 保護者のホーム（12 §3.2）。やること・進行中の交換・子供モード・出品 */
@@ -42,11 +42,11 @@ function Home({ me }: { me: Me }) {
   const load = useCallback(async () => {
     try {
       const [l, e] = await Promise.all([
-        api<Page<MyListing>>("/v1/my/listings?limit=50"),
-        api<Page<ParentExchange>>("/v1/exchanges?state=active&limit=50"),
+        apiAll<MyListing>("/v1/my/listings?status=pending_approval,published,reserved,hidden&limit=50"),
+        apiAll<ParentExchange>("/v1/exchanges?state=active&limit=50"),
       ]);
-      setListings(l.items);
-      setExchanges(e.items);
+      setListings(l);
+      setExchanges(e);
     } catch (e) {
       setError(errorMessage(e));
     }
