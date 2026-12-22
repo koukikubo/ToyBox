@@ -15,7 +15,7 @@ export type NotificationTemplate =
   | "exchange_no_show_reported" // 「来なかった」と報告された → 報告された家庭
   | "new_message" // 新しいメッセージ → 相手（1時間に1通まで）
   | "exchange_deadline_soon" // 期限の1日前 → 次に操作する家庭（定期実行）
-  | "child_turned_12" // 子供が12歳になった → その家庭（定期実行）
+  | "child_graduated" // 子供が中学生になった → その家庭（定期実行。D-065）
   | "listing_hidden" // 通報で出品を一時停止した → 出品した家庭（D-056）
   | "listing_removed" // 禁止事項の通報が続き、出品を削除した → 出品した家庭（D-056）
   | "listing_hidden_ended" // 一時停止から14日たち、取り下げた → 出品した家庭（定期実行。D-056）

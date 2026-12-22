@@ -291,24 +291,30 @@ describe("1日1回の削除（10 §8.1、08 §5、D-047、D-048）", () => {
     expect(deletedUsers).not.toContain(recent.fam.authUserId);
   });
 
-  it("子供が12歳になった月の初めに、1回だけ知らせる（日本時間）", async () => {
-    const fam = await newFamily();
+  it("子供が中学生になった4月の初めに、1回だけ知らせる（日本時間、D-065）", async () => {
     const db0 = await admin();
-    // 今月（日本時間）の2日 9:00 に、12年前の今月に生まれた子供が12歳になる。
-    // 未来の時刻にすると、同時に動くほかのテストの通知を「30日を過ぎた通知」として消してしまうため、今月の時刻にする
+    // いちばん近い過去の4月（日本時間）の2日 9:00 に動かす。
+    // 未来の時刻にすると、同時に動くほかのテストの通知を「30日を過ぎた通知」として消してしまうため、過去の時刻にする
     const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
-    const y = jst.getUTCFullYear();
-    const m = jst.getUTCMonth();
-    const birth = `${y - 12}-${String(m + 1).padStart(2, "0")}-01`;
-    await db0.query("update app.child_profiles set birth_month = $2 where id = $1", [fam.childId, birth]);
-    const now = new Date(Date.UTC(y, m, 2, 0, 0));
+    const y = jst.getUTCMonth() >= 3 ? jst.getUTCFullYear() : jst.getUTCFullYear() - 1;
+    const now = new Date(Date.UTC(y, 3, 2, 0, 0));
+    // この4月に中学生になる：13年前の4月生まれ（いちばん上）と、12年前の3月生まれ（いちばん下）。12年前の4月生まれは、まだ小学6年生
+    const fams = await Promise.all([newFamily(), newFamily(), newFamily()]);
+    const births = [`${y - 13}-04-01`, `${y - 12}-03-01`, `${y - 12}-04-01`];
+    for (const [i, f] of fams.entries()) {
+      await db0.query("update app.child_profiles set birth_month = $2 where id = $1", [f.childId, births[i]]);
+    }
     await runDaily(db, fakeDeps().deps, now);
     await runDaily(db, fakeDeps().deps, now);
-    const n = await db0.query<{ n: number }>(
-      "select count(*)::int as n from app.notification_outbox where template = 'child_turned_12' and payload->>'childId' = $1",
-      [fam.childId],
+    const counts = await Promise.all(
+      fams.map((f) =>
+        db0.query<{ n: number }>(
+          "select count(*)::int as n from app.notification_outbox where template = 'child_graduated' and payload->>'childId' = $1",
+          [f.childId],
+        ),
+      ),
     );
-    expect(n.rows[0].n).toBe(1);
+    expect(counts.map((c) => c.rows[0].n)).toEqual([1, 1, 0]);
   });
 
   it("通知は（読んだかどうかによらず）30日後に、対応の終わった通報の証拠は30日後に消す", async () => {

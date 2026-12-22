@@ -49,8 +49,8 @@ const childPatchSchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), "変える項目を入れてください");
 
 function assertEligible(month: string, now: Date) {
-  // 2歳未満・12歳以上は作れない（FR-011、BR-02）
-  if (!isEligibleAge(month, now)) throw errors.invalid({ birthMonth: "2さいから11さいまでの子供だけ登録できます" });
+  // 2歳未満・中学生は作れない（FR-011、BR-02、D-065）
+  if (!isEligibleAge(month, now)) throw errors.invalid({ birthMonth: "2歳から小学6年生までの子供だけ登録できます" });
 }
 
 export async function createChild(c: Ctx) {

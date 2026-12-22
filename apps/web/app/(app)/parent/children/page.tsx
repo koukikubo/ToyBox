@@ -99,7 +99,7 @@ function ChildForm({ child, onClose }: { child?: Child; onClose: () => void }) {
       <Field label="ニックネーム" hint={`${NICKNAME_MAX}文字まで。本名や学校名は入れないでください`} error={fieldErrors.nickname}>
         <input className="toy-input w-full" value={nickname} maxLength={NICKNAME_MAX} required onChange={(e) => setNickname(e.target.value)} />
       </Field>
-      <Field label="生まれた年と月" hint="2さいから11さいまで。年齢に合ったおもちゃを見つけるのに使います" error={fieldErrors.birthMonth}>
+      <Field label="生まれた年と月" hint="2歳から小学6年生まで。年齢に合ったおもちゃを見つけるのに使います" error={fieldErrors.birthMonth}>
         <div className="flex gap-2">
           <select className="toy-input flex-1" value={year} required onChange={(e) => setYear(e.target.value)} aria-label="生まれた年">
             <option value="">年</option>

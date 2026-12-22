@@ -50,15 +50,18 @@ describe("子供を作る（POST /v1/children）", () => {
     expect((list.items as Json[]).map((c) => c.id)).toContain(id);
   });
 
-  it("2歳になった月から、12歳になる前の月まで作れる（境界値、FR-011）", async () => {
+  it("2歳になった月から、小学6年生まで作れる（境界値、FR-011、D-065）", async () => {
     const fam = await newFamily();
     const key = await enterParentMode(fam);
     const post = (birthMonth: string) =>
       call("/v1/children", { method: "POST", token: fam.token, parentKey: key, body: { nickname: "x", birthMonth, avatar: "cat" } });
     expect((await post(monthsAgo(2))).status).toBe(201);
     expect((await post(monthsAgo(1, 11))).status).toBe(400);
-    expect((await post(monthsAgo(11, 11))).status).toBe(201);
-    expect((await post(monthsAgo(12))).status).toBe(400);
+    // 今の学年（日本時間の4月から）で、小学6年生のいちばん上は12年前の4月生まれ。その前の月は中学生
+    const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    const schoolYear = jst.getUTCMonth() >= 3 ? jst.getUTCFullYear() : jst.getUTCFullYear() - 1;
+    expect((await post(`${schoolYear - 12}-04`)).status).toBe(201);
+    expect((await post(`${schoolYear - 12}-03`)).status).toBe(400);
   });
 
   it("ニックネームは10文字まで。決まったアバターだけ。生年月の形", async () => {
