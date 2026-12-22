@@ -2,7 +2,8 @@ import { REPORTS_PER_DAY, SEVERE_REPORT_CATEGORIES, shouldHideListing } from "@t
 import { z } from "zod";
 import { readJson, type Ctx } from "./context";
 import { errors } from "./errors";
-import { EXCHANGE_VISIBLE, invalidatePendingWith } from "./exchange-db";
+import { EXCHANGE_VISIBLE } from "./exchange-db";
+import { lockForModeration, moderateListing } from "./moderation";
 import { VISIBLE_TO_OTHERS } from "./listings";
 
 /**
@@ -53,7 +54,9 @@ export async function createReport(c: Ctx) {
 
 async function reportListing(c: Ctx, listingId: string, category: string, note: string) {
   const { db, now, session } = c.var;
-  // 出品の行を先にロックし、同時の通報でも数え間違えないようにする（ロックの順番は「出品 → 交換」）
+  // 出品の行を先にロックし、同時の通報でも数え間違えないようにする（ロックの順番は「出品 → 交換」）。
+  // 一時停止で成立後の交換も止めるため、その交換の出品もまとめて ID の順にロックする（D-056）
+  await lockForModeration(db, listingId);
   const target = await db.query<{ id: string }>(
     `select l.id from app.listings l join app.households h on h.id = l.household_id
       where l.id = $2 and l.household_id <> $1
@@ -78,15 +81,8 @@ async function reportListing(c: Ctx, listingId: string, category: string, note: 
        from app.reports where target_listing_id = $1 and status <> 'resolved'`,
     [listingId, SEVERE_REPORT_CATEGORIES],
   );
-  if (shouldHideListing(counts.rows[0].severe, counts.rows[0].households)) {
-    const hidden = await db.query(
-      `update app.listings set status = 'hidden', hidden_at = $2, updated_at = $2
-        where id = $1 and status in ('published', 'reserved')`,
-      [listingId, now],
-    );
-    // 成立前の交換は無効にする。成立後の交換はそのまま続け、運営が判断する（09 §5.3）
-    if (hidden.rowCount === 1) await invalidatePendingWith(db, [listingId], "listing_hidden", now);
-  }
+  // 基準に達したら一時停止（交換・お気に入りとの紐付きは外す）。禁止事項の通報が続いた家庭なら削除（D-056）
+  if (shouldHideListing(counts.rows[0].severe, counts.rows[0].households)) await moderateListing(db, listingId, now);
   return r.rows[0].id;
 }
 

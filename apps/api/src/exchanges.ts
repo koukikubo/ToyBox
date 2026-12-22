@@ -350,6 +350,10 @@ async function createRequest(
   // 出品を ID の順にロックする（成立と同じ順番。10 §5.3）
   const ids = [...input.giveListingIds, ...input.getListingIds];
   await db.query("select 1 from app.listings where id = any($1::uuid[]) order by id for share", [ids]);
+  // 運営の停止と同時に来たとき：停止は家庭の出品をすべてロックするので、ここで順番になる。
+  // ロックの後に、自分の家庭がまだ利用中か確かめる（相手の家庭は VISIBLE_TO_OTHERS で確かめる。D-055）
+  const me = await db.query("select 1 from app.households where id = $1 and status = 'active'", [v.householdId]);
+  if (me.rowCount !== 1) throw errors.householdInactive();
 
   const give = await db.query("select 1 from app.listings where id = any($1::uuid[]) and child_profile_id = $2 and status = 'published'", [
     input.giveListingIds,

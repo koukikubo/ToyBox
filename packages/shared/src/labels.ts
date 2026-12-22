@@ -10,9 +10,15 @@ export const endReasonLabel: Record<EndReason, string> = {
   cancelled_by_partner: "申請を受けた側が取り消しました",
   no_show: "「相手が来なかった」と報告されました",
   called_off: "その場で取りやめました",
+  called_off_not_as_pictured: "写真や説明と違ったため、その場で取りやめました",
+  called_off_other: "その場で取りやめました",
   expired: "期限までに操作がなかったため、終了しました",
   other_exchange_established: "同じおもちゃで、別の交換が成立しました",
   listing_withdrawn: "おもちゃが取り下げられました",
+  listing_hidden: "おもちゃが通報で一時停止になりました",
+  // 相手の家庭が停止されたことは伝えない（相手の家庭の情報になるため）
+  suspended: "運営の判断で、交換を終わりにしました",
+  prohibited_item: "禁止されているおもちゃと判断されたため、運営が交換を終わりにしました",
 };
 
 /** 保護者向けの表示 */
@@ -51,7 +57,7 @@ export const listingStatusLabel: Record<ListingStatus, string> = {
   pending_approval: "承認待ち",
   published: "公開中",
   reserved: "交換中",
-  hidden: "非公開（確認中）",
+  hidden: "一時停止（通報）",
   exchanged: "交換済み",
   rejected: "却下",
   withdrawn: "取り下げ",

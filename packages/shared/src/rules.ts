@@ -96,6 +96,8 @@ export const AUTO_COMPLETE_DAYS = 7;
 /** 「来なかった」報告を数える期間と、一時停止になる回数（別の家庭から） */
 export const NO_SHOW_WINDOW_DAYS = 90;
 export const NO_SHOW_SUSPEND_COUNT = 2;
+/** 「来なかった」による一時停止を、自動で解く日数（D-057）。解いた後にまた報告されれば、また止まる */
+export const NO_SHOW_RESTRICTION_DAYS = 14;
 /** 1人の子供が同時に進められる、自分から出した申請 */
 export const MAX_ACTIVE_REQUESTS_PER_CHILD = 3;
 /** 1回の申請で選べるおもちゃの数（出す・もらう それぞれ。D-049） */
@@ -115,6 +117,40 @@ export const REPORTS_PER_DAY = 10;
 
 export function shouldHideListing(severeReports: number, reportingHouseholds: number): boolean {
   return severeReports >= SEVERE_REPORTS_TO_HIDE || reportingHouseholds >= REPORTING_HOUSEHOLDS_TO_HIDE;
+}
+
+/** 一時停止（非公開）の期間。過ぎたら出品を取り下げ、直して出し直してもらう（D-056） */
+export const LISTING_HIDDEN_DAYS = 14;
+/** 禁止事項（重大な種類）の通報を数える期間と、自動で削除する家庭の数（D-056） */
+export const AUTO_REMOVE_WINDOW_DAYS = 90;
+export const AUTO_REMOVE_REPORTING_HOUSEHOLDS = 3;
+
+/**
+ * 通報が基準に達した出品を、一時停止にするか削除するか（D-056）。
+ * その家庭の出品への禁止事項の通報が、90日の間に別の家庭から合わせて3件になったら削除する。
+ * 一時停止した出品は他の家庭から見えず、同じ出品に通報が重なりにくいため、家庭の出品全体で数える
+ */
+export function moderationOutcome(severeReportingHouseholds90d: number): "hidden" | "removed" {
+  return severeReportingHouseholds90d >= AUTO_REMOVE_REPORTING_HOUSEHOLDS ? "removed" : "hidden";
+}
+
+// ---------- 運営の確認（L-08、09 §5.3、D-055） ----------
+
+/**
+ * 運営が「問題なし」とした非公開の出品を、どの状態に戻すか（L-08）。
+ * - 成立した交換で確保されたままなら「確保中」
+ * - 非公開の間に、その交換が完了していれば「交換済み」（受け渡しは済んでいる）
+ * - それ以外は「公開中」
+ */
+export function statusAfterRestore(s: { reserved: boolean; exchangeCompleted: boolean }): "reserved" | "exchanged" | "published" {
+  if (s.reserved) return "reserved";
+  if (s.exchangeCompleted) return "exchanged";
+  return "published";
+}
+
+/** 運営が出品を削除してよいか。成立した交換で確保中なら、先に交換を止める（09 §5.3：運営のキャンセル） */
+export function mayRemoveListing(s: { status: string; reserved: boolean }): boolean {
+  return ["published", "hidden"].includes(s.status) && !s.reserved;
 }
 
 // ---------- 交換の状態遷移（BR-22〜BR-28） ----------

@@ -95,10 +95,15 @@ export type EndReason =
   | "cancelled_by_requester"
   | "cancelled_by_partner"
   | "no_show" // 相手が来なかった
-  | "called_off" // その場で取りやめ
+  | "called_off" // その場で取りやめ（画面の見本で使う。DB では下の2つに分ける）
+  | "called_off_not_as_pictured" // その場で取りやめ（写真や説明と違った）
+  | "called_off_other" // その場で取りやめ（その他）
   | "expired" // 期限切れ（どの段階かは履歴の from で分かる）
   | "other_exchange_established" // 同じおもちゃで他の交換が成立
-  | "listing_withdrawn"; // 成立前に、おもちゃが取り下げられた（D-049）
+  | "listing_withdrawn" // 成立前に、おもちゃが取り下げられた（D-049）
+  | "listing_hidden" // 成立前に、おもちゃが通報で非公開になった（09 §5.3）
+  | "suspended" // 相手の家庭が運営に停止された（FR-081）
+  | "prohibited_item"; // 運営が禁止品と判断して止めた（09 §5.3）
 
 export interface Message {
   id: string;
