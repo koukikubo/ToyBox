@@ -47,3 +47,12 @@ describe("CORS", () => {
     expect(ng.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 });
+
+describe("GET /health（ADR-09）", () => {
+  it("ログインなしで呼べて、DB まで届けば ok だけを返す", async () => {
+    const res = await call("/health");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).toEqual({ status: "ok" });
+  });
+});

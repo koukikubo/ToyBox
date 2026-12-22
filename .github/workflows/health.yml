@@ -1,0 +1,36 @@
+# 死活監視（ADR-09、D-060）。API の /health を定期的に呼び、失敗したら GitHub の通知で知る。
+# 公開の前は、リポジトリの変数 HEALTH_URL が空なので何もしない（docs/14_operations.md §1）
+name: 死活監視
+
+on:
+  schedule:
+    # 15分ごと。ちょうどの時刻は混んで遅れやすいので避ける。定期実行は数分〜十数分遅れることがある
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    name: API が応答するか
+    if: vars.HEALTH_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: /health を呼ぶ（30秒おきに3回まで）
+        env:
+          URL: ${{ vars.HEALTH_URL }}
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 20 -o /dev/null "$URL"; then
+              echo "応答あり（${i}回目）"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::API が応答しません。Cloudflare の Workers のログと、Supabase が一時停止していないかを確かめてください（docs/14_operations.md §1）"
+          exit 1
