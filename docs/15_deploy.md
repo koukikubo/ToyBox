@@ -51,21 +51,38 @@
 2. プロジェクトの ID（URL の `https://<ID>.supabase.co` の部分）を控える → `REPLACE_STAGING_PROJECT_REF`
 3. **Project Settings → API Keys**
    - `sb_publishable_…`（公開してよい鍵）→ `deploy/staging.env` の `REPLACE_STAGING_PUBLISHABLE_KEY`
-   - `sb_secret_…`（秘密の鍵）→ パスワードのアプリへ。§2 の手順 5 で使う
+   - `sb_secret_…`（秘密の鍵）→ パスワードのアプリへ。§3 の手順 5 で使う
 4. **Data API**：公開するスキーマ（Exposed schemas）に `app` を**入れない**（最初の設定のまま `public` だけ）
 5. **Authentication → Sign In / Providers**：**Allow new users to sign up を切る**（利用者は API が招待コードを確かめてから作る。D-043）
 6. **Authentication → URL Configuration**：Site URL を画面のアドレス `https://toy-web-staging.<アカウント>.workers.dev` にする
 7. **Authentication → Passkeys**（ベータ）：有効にする
    - Relying Party ID：`toy-web-staging.<アカウント>.workers.dev`（`https://` を付けない）
    - Allowed origins：`https://toy-web-staging.<アカウント>.workers.dev`
-   - **注意**：この値を後で変えると、登録したパスキーがすべて使えなくなる。§2 の手順 1 でサブドメインを決めてから入れる
+   - **注意**：この値を後で変えると、登録したパスキーがすべて使えなくなる。§3 の手順 1 でサブドメインを決めてから入れる
 
-## 2. Cloudflare
+## 2. DB を作る（マイグレーション）
+
+Supabase の **Connect → Session pooler** の文字列（ユーザーは `postgres.<プロジェクトのID>`、パスワードは §1 の DB のパスワード）を使う。リポジトリの一番上で：
+
+```bash
+npx supabase@3.7.0 db push --remote="postgresql://postgres.<プロジェクトのID>:<DBのパスワード>@aws-0-<地域>.pooler.supabase.com:5432/postgres"
+```
+
+`supabase/migrations` のファイルが順に当たる（テーブル、API のロール `toy_api`、おもちゃの種類）。2回目からは、新しいファイルだけが当たる。**§3 の Hyperdrive の前に行う**（`toy_api` のロールは、このマイグレーションで作られる）。
+
+続けて、Supabase の **SQL Editor** で、試験用の地域と、管理画面に入れる人を入れる：
+
+```sql
+insert into app.regions (name) values ('試験の地域');
+insert into app.admins (email) values ('管理画面に GitHub でログインするときのメールアドレス');
+```
+
+## 3. Cloudflare
 
 1. **workers.dev のサブドメインを決める**（Workers & Pages → 右側の Subdomain）。決めた名前 → `REPLACE_ACCOUNT_SUBDOMAIN`。後で変えるとアドレスとパスキーが変わるので、変えない前提で決める
 2. **R2 を有効にし**、バケットを作る：`toy-images-staging`（公開のアクセスは**有効にしない**。写真は API から配る）
 3. **DB のつなぎ口（Hyperdrive）を作る**
-   - 先に Supabase の **SQL Editor** で、API 用のロールにパスワードを付ける（パスワードは `openssl rand -base64 32` で作り、パスワードのアプリに控える。記号 `/` `+` `=` は URL で困るので、出たら作り直すか英数字だけにする）
+   - 先に Supabase の **SQL Editor** で、API 用のロール（§2 のマイグレーションで作られる）にパスワードを付ける（パスワードは `openssl rand -base64 32` で作り、パスワードのアプリに控える。記号 `/` `+` `=` は URL で困るので、出たら作り直すか英数字だけにする）
 
      ```sql
      alter role toy_api with login password 'ここに作ったパスワード';
@@ -74,10 +91,11 @@
    - Supabase の **Connect** で **Direct connection** の接続文字列を見て、ユーザーを `toy_api` に替えて作る（Cloudflare の手順は Direct connection を勧めている）
 
      ```bash
-     npx wrangler hyperdrive create toy-staging --connection-string="postgresql://toy_api:<パスワード>@db.<プロジェクトのID>.supabase.co:5432/postgres"
+     npx wrangler hyperdrive create toy-staging --caching-disabled --connection-string="postgresql://toy_api:<パスワード>@db.<プロジェクトのID>.supabase.co:5432/postgres"
      ```
 
-   - **つながらないと言われたら**（Supabase の無料プランの Direct connection は IPv6 だけのため。10 F-06）：**Session pooler** の文字列で作り直す。ユーザー名は `toy_api.<プロジェクトのID>`、ホストは `aws-0-<地域>.pooler.supabase.com`、ポートは `5432`
+   - **つながらないと言われたら**（同じく `--caching-disabled` を付けて。Supabase の無料プランの Direct connection は IPv6 だけのため。10 F-06）：**Session pooler** の文字列で作り直す。ユーザー名は `toy_api.<プロジェクトのID>`、ホストは `aws-0-<地域>.pooler.supabase.com`、ポートは `5432`
+   - `--caching-disabled` を必ず付ける。Hyperdrive は最初の設定では読み取りの結果を60秒ためて使い回すため、保存した直後に古い内容が見えてしまう（D-041 でためない決まり）
    - 出てきた ID → `REPLACE_STAGING_HYPERDRIVE_ID`（`apps/api/wrangler.jsonc` と `wrangler.admin.jsonc` の2か所）
 4. 設定ファイルの `REPLACE_…` をすべて置き換える（`deploy/staging.env`、`apps/api/wrangler.jsonc`、`apps/api/wrangler.admin.jsonc`）。管理画面の `REPLACE_TEAM_NAME`・`REPLACE_STAGING_ACCESS_AUD` は §5 で決まるので、いったん仮の文字（例：`pending`）にしておく
 5. **API の秘密を置く**（値は聞かれたときに貼り付ける。画面にもログにも残らない）
@@ -92,23 +110,6 @@
 
    `PARENT_MODE_SECRET` には `openssl rand -base64 48` で作った値を入れる（控えは要らない。替えると保護者モードの PIN の入れ直しが要るだけ）
 
-## 3. DB を作る（マイグレーション）
-
-Supabase の **Connect → Session pooler** の文字列（ユーザーは `postgres.<プロジェクトのID>`、パスワードは §1 の DB のパスワード）を使う。リポジトリの一番上で：
-
-```bash
-npx supabase@3.7.0 db push --remote="postgresql://postgres.<プロジェクトのID>:<DBのパスワード>@aws-0-<地域>.pooler.supabase.com:5432/postgres"
-```
-
-`supabase/migrations` のファイルが順に当たる（テーブル、API のロール、おもちゃの種類）。2回目からは、新しいファイルだけが当たる。
-
-続けて、Supabase の **SQL Editor** で、試験用の地域と、管理画面に入れる人を入れる：
-
-```sql
-insert into app.regions (name) values ('試験の地域');
-insert into app.admins (email) values ('管理画面に GitHub でログインするときのメールアドレス');
-```
-
 ## 4. 送り出す
 
 ```bash
@@ -122,14 +123,14 @@ bash scripts/deploy-staging.sh
 1. Cloudflare の **Zero Trust** を始める（チーム名を決める → `REPLACE_TEAM_NAME`。無料プランを選ぶ）
 2. **Settings → Authentication** で、ログインの方法に **GitHub** を足す（画面の案内のとおり、GitHub の OAuth アプリを作る）。GitHub の2段階認証を有効にしておく（D-043）
 3. Workers & Pages → `toy-admin-staging` → **Settings → Domains & Routes** → workers.dev の **Enable Cloudflare Access**
-   - 入れてよいメールアドレスを、§3 で `app.admins` に入れたものだけにする
+   - 入れてよいメールアドレスを、§2 で `app.admins` に入れたものだけにする
 4. Zero Trust → **Access → Applications** で、できたアプリの **AUD タグ**を控える → `REPLACE_STAGING_ACCESS_AUD`
 5. `apps/api/wrangler.admin.jsonc` の仮の文字を置き換えて、もう一度送り出す（`bash scripts/deploy-staging.sh`）
 6. 確かめる：別のブラウザ（ログインしていない状態）で管理画面を開くと、Cloudflare のログインの画面が出る。ログインすると管理画面のホームが出る
 
 ## 6. 監視を動かす（docs/14_operations.md §1）
 
-GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-staging.<アカウント>.workers.dev/health` を置く。試験用のバックアップは取らない（本番を作るときに §2 の手順で設定する）。
+GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-staging.<アカウント>.workers.dev/health` を置く。試験用のバックアップは取らない（本番を作るときに docs/14_operations.md §2 の手順で設定する）。
 
 ## 7. スマホで確かめる
 
