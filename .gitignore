@@ -7,3 +7,6 @@ worker-configuration.d.ts
 .wrangler/
 .env*.local
 .dev.vars
+
+# Supabase の CLI が作る一時ファイル
+supabase/.temp/

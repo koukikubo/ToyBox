@@ -17,5 +17,18 @@
     "ACCESS_AUD": "replace-with-access-aud-tag",
     // 写真を配る API のアドレス（https://toy-api.<アカウント>.workers.dev）
     "API_ORIGIN": "https://toy-api.example.workers.dev"
+  },
+  // 環境ごとの設定（docs/15_deploy.md）。公開：npx wrangler deploy -c wrangler.admin.jsonc --env staging
+  "env": {
+    // 試験用（toy-admin-staging.<アカウント>.workers.dev）。試験用の API と同じ DB を使う
+    "staging": {
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_STAGING_HYPERDRIVE_ID" }],
+      "preview_urls": false,
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "https://REPLACE_TEAM_NAME.cloudflareaccess.com",
+        "ACCESS_AUD": "REPLACE_STAGING_ACCESS_AUD",
+        "API_ORIGIN": "https://toy-api-staging.REPLACE_ACCOUNT_SUBDOMAIN.workers.dev"
+      }
+    }
   }
 }
