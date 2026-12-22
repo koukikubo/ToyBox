@@ -1,8 +1,15 @@
 "use client";
 
 import {
+  availableUntilRange,
   BLOCKED_PARENT_MESSAGE,
+  CATCHPHRASE_KEYS,
+  CATCHPHRASE_PARENT_MESSAGE,
+  CATCHPHRASES,
+  catchphraseLabel,
+  checkCatchphrase,
   checkNameReading,
+  type CatchphraseKey,
   conditionLabel,
   findBlocked,
   hasKanji,
@@ -90,6 +97,16 @@ function ListingPage({ me }: { me: Me }) {
             </div>
             <h2 className="text-xl font-extrabold">{l.name}</h2>
             {l.nameReading && <p className="text-sm text-ink-soft">よみがな：{l.nameReading}</p>}
+            {l.catchphrase && (
+              <p className="rounded-2xl bg-sun-light p-3 text-sm">
+                <span className="font-extrabold">ひとこと：{catchphraseLabel(l.catchphrase, l.availableUntil ?? null)}</span>
+                <span className="block text-ink-soft">
+                  {l.catchphrase === "until"
+                    ? "この日がすぎたら、自動で取り下げます。"
+                    : "おもちゃの様子と合っているか（ほんとうか）を、お子さんと一緒に確かめてください。"}
+                </span>
+              </p>
+            )}
             <p className="text-sm font-bold text-ink-soft">
               {l.child.nickname}・{l.category.name}・{conditionLabel[l.condition]}
             </p>
@@ -145,6 +162,8 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
   const [nameReading, setNameReading] = useState(listing.nameReading ?? "");
   const [categoryId, setCategoryId] = useState(listing.category.id);
   const [condition, setCondition] = useState<ToyCondition>(listing.condition);
+  const [catchphrase, setCatchphrase] = useState<CatchphraseKey | null>(listing.catchphrase ?? null);
+  const [availableUntil, setAvailableUntil] = useState(listing.availableUntil ?? "");
   const [description, setDescription] = useState(listing.description);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -157,6 +176,12 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
   const reading = checkNameReading(name, nameReading);
   const nameProblem = blocked(name) ?? ("problem" in reading ? NAME_READING_PARENT_MESSAGE[reading.problem] : blocked(reading.reading));
   const descriptionProblem = blocked(description);
+  // ひとこと（D-059 ①）。期限の日を変えていなければ、選べる範囲は確かめ直さない（API と同じ）
+  const untilRange = availableUntilRange(new Date());
+  const dateUnchanged = catchphrase === "until" && listing.catchphrase === "until" && availableUntil === listing.availableUntil;
+  const phraseCheck = checkCatchphrase(catchphrase, condition, availableUntil, new Date());
+  const phraseProblem =
+    "problem" in phraseCheck && !(dateUnchanged && phraseCheck.problem === "date_out_of_range") ? CATCHPHRASE_PARENT_MESSAGE[phraseCheck.problem] : null;
   useEffect(() => {
     api<{ items: Category[] }>("/v1/categories").then((r) => setCategories(r.items)).catch(() => undefined);
   }, []);
@@ -170,7 +195,15 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
         try {
           await api(`/v1/listings/${listing.id}`, {
             method: "PATCH",
-            body: { name: name.trim(), nameReading: "reading" in reading ? reading.reading : "", categoryId, condition, description: description.trim() },
+            body: {
+              name: name.trim(),
+              nameReading: "reading" in reading ? reading.reading : "",
+              categoryId,
+              condition,
+              description: description.trim(),
+              catchphrase,
+              availableUntil: catchphrase === "until" ? availableUntil : null,
+            },
           });
           onClose(true);
         } catch (err) {
@@ -207,11 +240,31 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
       <Field label="説明" hint="傷・汚れ・足りない部品">
         <textarea className="toy-input w-full" rows={3} maxLength={LISTING_DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>
+      <Field label="ひとこと" hint="決まった言葉から選びます。おもちゃの状態と合わないものは選べません">
+        <select
+          className="toy-input w-full"
+          value={catchphrase ?? ""}
+          onChange={(e) => setCatchphrase((e.target.value || null) as CatchphraseKey | null)}
+        >
+          <option value="">つけない</option>
+          {CATCHPHRASE_KEYS.map((k) => (
+            <option key={k} value={k} disabled={!(CATCHPHRASES[k].conditions as readonly string[]).includes(condition)}>
+              {k === "until" ? "【○/○まで！】" : catchphraseLabel(k, null)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {catchphrase === "until" && (
+        <Field label="期限の日" hint="この日がすぎたら、自動で取り下げます">
+          <input type="date" className="toy-input w-full" min={untilRange.min} max={untilRange.max} value={availableUntil} onChange={(e) => setAvailableUntil(e.target.value)} />
+        </Field>
+      )}
+      {phraseProblem && <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {phraseProblem}</p>}
       {descriptionProblem && <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {descriptionProblem}</p>}
       <ErrorText error={error} />
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className="toy-btn" onClick={() => onClose(false)}>やめる</button>
-        <button className="toy-btn toy-btn-blue" disabled={busy || !!nameProblem || !!descriptionProblem}>保存する</button>
+        <button className="toy-btn toy-btn-blue" disabled={busy || !!nameProblem || !!descriptionProblem || !!phraseProblem}>保存する</button>
       </div>
     </form>
   );

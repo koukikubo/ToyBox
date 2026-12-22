@@ -9,7 +9,7 @@ import { ErrorText, Loading } from "@/components/ui";
 import { api, apiAll, ApiError, errorMessage, newIdempotencyKey, type Child, type ListingDetail, type MyListing } from "@/lib/api";
 import { avatarEmoji } from "@/lib/avatar";
 import { CONDITION_ICON } from "@/lib/icons";
-import { ToyName } from "@/components/toy-name";
+import { Catchphrase, ToyName } from "@/components/toy-name";
 
 /** C-02 おもちゃ と C-03 こうかんの申し込み（FR-030, FR-040） */
 export default function Page() {
@@ -94,7 +94,8 @@ function Detail({ toy, child }: { toy: ListingDetail; child: Child }) {
             ))}
           </div>
         )}
-        <h1 className="mt-4 text-2xl font-extrabold"><ToyName name={toy.name} reading={toy.nameReading} /></h1>
+        <Catchphrase value={toy.catchphrase} until={toy.availableUntil} className="mt-4 text-lg" />
+        <h1 className="mt-1 text-2xl font-extrabold"><ToyName name={toy.name} reading={toy.nameReading} /></h1>
         <p className="mt-2 flex items-center gap-2 text-lg font-bold">
           <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-sun-light text-2xl" aria-hidden>
             {avatarEmoji(toy.child.avatar)}

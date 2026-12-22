@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { schoolGrade } from "@toy/shared";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PinScreen } from "@/components/parent-gate";
-import { GradeContext, ToyName } from "@/components/toy-name";
+import { Catchphrase, GradeContext, ToyName } from "@/components/toy-name";
 import { Loading } from "@/components/ui";
 import { useMe } from "@/lib/account";
 import { api, childMode, type Child, type ChildExchange, type ListingCard, type Me, type Page } from "@/lib/api";
@@ -195,7 +195,8 @@ export function ToyGrid({ items }: { items: ListingCard[] }) {
         <li key={l.id}>
           <Link href={`/child/toy/?id=${l.id}`} className="toy-card block p-2.5 transition active:translate-y-1">
             <ToyPhoto id={l.id} url={l.coverImageUrl} />
-            <p className="mt-2 line-clamp-2 min-h-12 text-base font-extrabold leading-snug"><ToyName name={l.name} reading={l.nameReading} /></p>
+            <Catchphrase value={l.catchphrase} until={l.availableUntil} className="mt-2 text-sm" />
+            <p className="mt-1 line-clamp-2 min-h-12 text-base font-extrabold leading-snug"><ToyName name={l.name} reading={l.nameReading} /></p>
           </Link>
         </li>
       ))}

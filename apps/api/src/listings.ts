@@ -6,6 +6,9 @@ import {
   LISTING_IMAGES_MAX,
   LISTING_NAME_MAX,
   LISTING_NAME_READING_MAX,
+  CATCHPHRASE_KEYS,
+  type CatchphraseKey,
+  type ToyCondition,
 } from "@toy/shared";
 import { limitByHousehold } from "./rate-limit";
 import type { Context } from "hono";
@@ -15,6 +18,7 @@ import { ApiError, errors } from "./errors";
 import { invalidatePendingWith } from "./exchange-db";
 import { inspectImage } from "./image-format";
 import { notify } from "./notify";
+import { availableUntilFor } from "./appeal";
 import { nameReadingFor, rejectBlockedWords } from "./words";
 
 export { IMAGE_MAX_BYTES, LISTING_IMAGES_MAX };
@@ -137,6 +141,8 @@ type CardRow = {
   name_reading: string;
   category_id: string;
   condition: string;
+  catchphrase: CatchphraseKey | null;
+  available_until: string | null;
   cover_key: string | null;
   created_at: Date;
   cursor_at: string;
@@ -147,6 +153,9 @@ function card(c: Ctx, r: CardRow) {
     id: r.id,
     name: r.name,
     nameReading: r.name_reading,
+    // ひとこと（D-059）。言葉は画面が shared の CATCHPHRASES から出す
+    catchphrase: r.catchphrase,
+    availableUntil: r.available_until,
     categoryId: r.category_id,
     condition: r.condition,
     coverImageUrl: imageUrl(c, r.cover_key),
@@ -189,7 +198,7 @@ export async function searchListings(c: Ctx) {
   }
   params.push(input.limit + 1);
   const { rows } = await c.var.db.query<CardRow>(
-    `select l.id, l.name, l.name_reading, l.category_id, l.condition, l.created_at, l.created_at::text as cursor_at, ${COVER_KEY} as cover_key
+    `select l.id, l.name, l.name_reading, l.catchphrase, to_char(l.available_until, 'YYYY-MM-DD') as available_until, l.category_id, l.condition, l.created_at, l.created_at::text as cursor_at, ${COVER_KEY} as cover_key
        from app.listings l join app.households h on h.id = l.household_id
       where ${where.join(" and ")}
       order by l.created_at desc, l.id desc
@@ -212,6 +221,8 @@ export async function getListing(c: Ctx) {
     household_id: string;
     name: string;
     name_reading: string;
+    catchphrase: CatchphraseKey | null;
+    available_until: string | null;
     category_id: string;
     category_name: string;
     condition: string;
@@ -224,7 +235,7 @@ export async function getListing(c: Ctx) {
     avatar: string;
     birth_month: string | null;
   }>(
-    `select l.id, l.household_id, l.name, l.name_reading, l.category_id, cat.name as category_name, l.condition, l.description,
+    `select l.id, l.household_id, l.name, l.name_reading, l.catchphrase, to_char(l.available_until, 'YYYY-MM-DD') as available_until, l.category_id, cat.name as category_name, l.condition, l.description,
             l.status, l.created_at, l.published_at,
             ch.id as child_id, ch.nickname, ch.avatar, to_char(ch.birth_month, 'YYYY-MM') as birth_month
        from app.listings l
@@ -253,6 +264,8 @@ export async function getListing(c: Ctx) {
     id: l.id,
     name: l.name,
     nameReading: l.name_reading,
+    catchphrase: l.catchphrase,
+    availableUntil: l.available_until,
     category: { id: l.category_id, name: l.category_name },
     condition: l.condition,
     description: l.description,
@@ -327,6 +340,9 @@ const createSchema = z.object({
   categoryId: z.uuid(),
   condition: z.enum(CONDITIONS),
   description: z.string().trim().max(LISTING_DESCRIPTION_MAX, `せつめいは ${LISTING_DESCRIPTION_MAX}もじまでです`).default(""),
+  // ひとこと（D-059 ①）。決まった言葉から選ぶ。「まで！」のときは期限の日（YYYY-MM-DD）
+  catchphrase: z.enum(CATCHPHRASE_KEYS).nullable().default(null),
+  availableUntil: z.string().max(10).nullish(),
   // 写真に顔・名札・制服・住所が写っていない、禁止品ではない、などの確認（FR-021, 022）
   checklistConfirmed: z.literal(true, "確認の項目をすべて確かめてください"),
 });
@@ -349,6 +365,7 @@ export async function createListing(c: Ctx) {
   // 使ってはいけない言葉と、よみがな（D-058）
   const nameReading = nameReadingFor(input.name, input.nameReading, "child");
   rejectBlockedWords({ name: input.name, nameReading, description: input.description }, "child");
+  const availableUntil = availableUntilFor(input.catchphrase, input.condition, input.availableUntil, now, "child");
 
   await db.query("begin");
   let listingId: string;
@@ -363,9 +380,10 @@ export async function createListing(c: Ctx) {
       throw errors.invalid({ imageIds: "写真を送り直してください" });
     }
     const listing = await db.query<{ id: string }>(
-      `insert into app.listings (household_id, child_profile_id, category_id, name, name_reading, condition, description, created_at, updated_at)
-       values ($1, $2, $3, $4, $8, $5, $6, $7, $7) returning id`,
-      [session.householdId, childId, input.categoryId, input.name, input.condition, input.description, now, nameReading],
+      `insert into app.listings (household_id, child_profile_id, category_id, name, name_reading, condition, description,
+                                  catchphrase, available_until, created_at, updated_at)
+       values ($1, $2, $3, $4, $8, $5, $6, $9, $10, $7, $7) returning id`,
+      [session.householdId, childId, input.categoryId, input.name, input.condition, input.description, now, nameReading, input.catchphrase, availableUntil],
     );
     listingId = listing.rows[0].id;
     const byId = new Map(uploads.rows.map((u) => [u.id, u]));
@@ -424,9 +442,14 @@ export async function listMyListings(c: Ctx) {
     params.push(cursor.at, cursor.id);
     after += ` and (l.created_at, l.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
   }
-  const { rows } = await c.var.db.query<CardRow & { status: string; child_id: string; nickname: string }>(
-    `select l.id, l.name, l.name_reading, l.category_id, l.condition, l.status, l.created_at, l.created_at::text as cursor_at,
-            ${COVER_KEY} as cover_key, ch.id as child_id, ch.nickname
+  const { rows } = await c.var.db.query<
+    CardRow & { status: string; published_at: Date | null; child_id: string; nickname: string; favorite_count: number; request_count: number }
+  >(
+    `select l.id, l.name, l.name_reading, l.catchphrase, to_char(l.available_until, 'YYYY-MM-DD') as available_until, l.category_id, l.condition, l.status, l.published_at, l.created_at, l.created_at::text as cursor_at,
+            ${COVER_KEY} as cover_key, ch.id as child_id, ch.nickname,
+            -- 「すき」と「こうかんしたい」の数（D-059 ②）。自分の家庭の出品だけに返す
+            (select count(*)::int from app.favorites f where f.listing_id = l.id) as favorite_count,
+            (select count(*)::int from app.exchange_items i where i.listing_id = l.id and i.side = 'get') as request_count
        from app.listings l join app.child_profiles ch on ch.id = l.child_profile_id
       where l.household_id = $1${after}
       order by l.created_at desc, l.id desc
@@ -435,7 +458,14 @@ export async function listMyListings(c: Ctx) {
   );
   const p = page(rows, input.limit);
   return c.json({
-    items: p.items.map((r) => ({ ...card(c, r), status: r.status, child: { id: r.child_id, nickname: r.nickname } })),
+    items: p.items.map((r) => ({
+      ...card(c, r),
+      status: r.status,
+      publishedAt: r.published_at?.toISOString() ?? null,
+      favoriteCount: r.favorite_count,
+      requestCount: r.request_count,
+      child: { id: r.child_id, nickname: r.nickname },
+    })),
     nextCursor: p.nextCursor,
   });
 }
@@ -511,6 +541,9 @@ const patchSchema = z
     categoryId: z.uuid(),
     condition: z.enum(CONDITIONS),
     description: z.string().trim().max(LISTING_DESCRIPTION_MAX),
+    // ひとことを変える（D-059）。null で消す。状態と合うかは、直した後の状態で確かめる
+    catchphrase: z.enum(CATCHPHRASE_KEYS).nullable(),
+    availableUntil: z.string().max(10).nullable(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "直す項目を入れてください")
@@ -527,12 +560,46 @@ export async function updateListing(c: Ctx) {
   const nameReading = input.name !== undefined ? nameReadingFor(input.name, input.nameReading, "parent") : undefined;
   rejectBlockedWords({ name: input.name, nameReading, description: input.description }, "parent");
   const { db, session, now } = c.var;
+  // ひとことか状態を変えるときは、直した後の組み合わせを確かめる（D-059）。
+  // 同時に直されても組み合わせが崩れないよう、今の値が読んだときのままのときだけ更新する
+  let phrase: { key: CatchphraseKey | null; until: string | null; was: { condition: string; catchphrase: string | null } } | null = null;
+  if (input.catchphrase !== undefined || input.condition !== undefined || input.availableUntil !== undefined) {
+    const cur = await db.query<{ condition: ToyCondition; catchphrase: CatchphraseKey | null; available_until: string | null }>(
+      "select condition, catchphrase, to_char(available_until, 'YYYY-MM-DD') as available_until from app.listings where id = $1 and household_id = $2",
+      [id, session.householdId],
+    );
+    const row = cur.rows[0];
+    if (!row) throw errors.notFound();
+    const key = input.catchphrase !== undefined ? input.catchphrase : row.catchphrase;
+    const until = input.availableUntil !== undefined ? input.availableUntil : row.available_until;
+    // 期限の日を変えていなければ、選んだときの範囲で確かめ直さない（日がたつと範囲から外れるため）
+    const keepDate = key === "until" && row.catchphrase === "until" && until === row.available_until;
+    const checked = availableUntilFor(key, input.condition ?? row.condition, until, now, "parent", { dateUnchanged: keepDate });
+    phrase = { key, until: checked, was: { condition: row.condition, catchphrase: row.catchphrase } };
+  }
   const r = await db.query(
     `update app.listings
         set name = coalesce($3, name), name_reading = coalesce($8, name_reading), category_id = coalesce($4, category_id),
-            condition = coalesce($5, condition), description = coalesce($6, description), updated_at = $7
-      where id = $1 and household_id = $2 and status = 'published'`,
-    [id, session.householdId, input.name ?? null, input.categoryId ?? null, input.condition ?? null, input.description ?? null, now, nameReading ?? null],
+            condition = coalesce($5, condition), description = coalesce($6, description), updated_at = $7,
+            catchphrase = case when $9::boolean then $10::text else catchphrase end,
+            available_until = case when $9::boolean then $11::date else available_until end
+      where id = $1 and household_id = $2 and status = 'published'
+        and (not $9::boolean or (condition = $12 and catchphrase is not distinct from $13))`,
+    [
+      id,
+      session.householdId,
+      input.name ?? null,
+      input.categoryId ?? null,
+      input.condition ?? null,
+      input.description ?? null,
+      now,
+      nameReading ?? null,
+      phrase !== null,
+      phrase?.key ?? null,
+      phrase?.until ?? null,
+      phrase?.was.condition ?? null,
+      phrase?.was.catchphrase ?? null,
+    ],
   );
   if (r.rowCount !== 1) throw await whyNotChanged(c, id);
   return c.body(null, 204);
@@ -554,7 +621,7 @@ export async function listFavorites(c: Ctx) {
   }
   // いまは見られない出品（取り下げ、確保中など）は出さない。お気に入りの記録は残す
   const { rows } = await c.var.db.query<CardRow>(
-    `select l.id, l.name, l.name_reading, l.category_id, l.condition, l.created_at, f.created_at::text as cursor_at, ${COVER_KEY} as cover_key
+    `select l.id, l.name, l.name_reading, l.catchphrase, to_char(l.available_until, 'YYYY-MM-DD') as available_until, l.category_id, l.condition, l.created_at, f.created_at::text as cursor_at, ${COVER_KEY} as cover_key
        from app.favorites f
        join app.listings l on l.id = f.listing_id
        join app.households h on h.id = l.household_id

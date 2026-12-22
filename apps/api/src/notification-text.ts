@@ -76,6 +76,11 @@ const TEMPLATES: Record<NotificationTemplate, { title: string; body: string; pat
     body: "禁止されている内容（子供の顔や名前が写っている、禁止されているおもちゃなど）の通報が続いたため、お子さんの出品を削除しました。出品のきまりを確かめてください。",
     path: () => "/parent/",
   },
+  listing_deadline_ended: {
+    title: "期限の日がすぎた出品を取り下げました",
+    body: "ひとことで選んだ「○/○まで！」の日がすぎたので、出品を取り下げました。また出すときは、もう一度出品してください。",
+    path: () => "/parent/",
+  },
   listing_hidden_ended: {
     title: "一時停止していた出品を取り下げました",
     body: "通報で一時停止していた出品を、14日たったので取り下げました。内容を直してから、もう一度出品してください。",

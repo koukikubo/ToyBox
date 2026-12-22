@@ -1,6 +1,6 @@
 "use client";
 
-import type { EndReason, ExchangeStatus, ListingStatus, ToyCondition } from "@toy/shared";
+import type { CatchphraseKey, EndReason, ExchangeStatus, ListingStatus, ThanksPhrase, ThanksStamp, ToyCondition } from "@toy/shared";
 import { config } from "./config";
 import { supabase } from "./supabase";
 
@@ -118,7 +118,13 @@ export type Region = { id: string; name: string };
 export type Invitation = { code: string; status: "active" | "used" | "expired"; expiresAt: string; usedAt: string | null; createdAt: string };
 
 export type Category = { id: string; name: string };
-export type ListingCard = { id: string; name: string; nameReading?: string; categoryId: string; condition: ToyCondition; coverImageUrl: string | null; createdAt: string };
+export type ListingCard = {
+  id: string;
+  name: string;
+  nameReading?: string;
+  catchphrase?: CatchphraseKey | null;
+  availableUntil?: string | null;
+  categoryId: string; condition: ToyCondition; coverImageUrl: string | null; createdAt: string };
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
 /** 続きのページも順に読んで、全部をまとめて返す。条件で絞った一覧（数が限られるもの）にだけ使う */
@@ -133,11 +139,25 @@ export async function apiAll<T>(path: string): Promise<T[]> {
   } while (cursor);
   return all;
 }
-export type MyListing = ListingCard & { status: ListingStatus; child: { id: string; nickname: string } };
+export type MyListing = ListingCard & {
+  status: ListingStatus;
+  publishedAt: string | null;
+  /** 「すき」と「こうかんしたい」の数（D-059 ②）。自分の家庭の出品だけ */
+  favoriteCount: number;
+  requestCount: number;
+  child: { id: string; nickname: string };
+};
+/** 自分に届いた「ありがとう」（D-059 ③） */
+export type ThanksReceived = {
+  total: number;
+  items: { stamp: ThanksStamp; phrase: ThanksPhrase; from: { nickname: string; avatar: string }; createdAt: string }[];
+};
 export type ListingDetail = {
   id: string;
   name: string;
   nameReading?: string;
+  catchphrase?: CatchphraseKey | null;
+  availableUntil?: string | null;
   category: Category;
   condition: ToyCondition;
   description: string;
@@ -158,6 +178,8 @@ export type ChildExchange = {
   give: ExchangeItem[];
   get: ExchangeItem[];
   actions: string[];
+  /** 自分の側が「ありがとう」を送ったか（D-059 ③） */
+  thanksSent?: boolean;
 };
 
 /** 同じ操作を2回送っても1回分になるようにする鍵（Idempotency-Key。11 §3.5） */
