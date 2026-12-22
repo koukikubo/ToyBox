@@ -3,6 +3,7 @@ import { deleteOldRateEvents } from "./rate-limit";
 import type { Env } from "./env";
 import { invalidatePendingWith, lockListingsOf, releaseExchange } from "./exchange-db";
 import { notify } from "./notify";
+import { endExpiredDeadlines } from "./appeal";
 import { endExpiredHidden, liftExpiredRestrictions } from "./moderation";
 import { deleteAuthUser } from "./supabase-admin";
 
@@ -189,6 +190,8 @@ export async function runDaily(db: pg.ClientBase, deps: JobDeps, now: Date) {
     childrenTurned12: () => notifyChildrenTurned12(db, now),
     // 一時停止から14日たった出品を取り下げる（D-056）
     hiddenListings: () => endExpiredHidden(db, now, JOB_BATCH * 5),
+    // 「○/○まで！」の日がすぎた出品を取り下げる（D-059）
+    deadlines: () => endExpiredDeadlines(db, now, JOB_BATCH * 5),
     // 「来なかった」による一時停止を14日で解く（D-057）
     restrictions: () => liftExpiredRestrictions(db, now, JOB_BATCH * 5),
     // 回数の制限の記録（D-062）

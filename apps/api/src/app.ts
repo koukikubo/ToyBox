@@ -10,7 +10,7 @@ import { addMinutes, pinSchema, readJson, type AppEnv, type Ctx, type RouteSpec,
 import { createHousehold, startSignup } from "./signup";
 import { recoverAccount } from "./recovery";
 import { createChild, createInvitation, deleteChild, listAvatars, listInvitations, updateChild, withdraw } from "./account";
-import { getExchange, listExchanges, listMessages, performAction, requestExchange, sendMessage } from "./exchanges";
+import { getExchange, listExchanges, listMessages, listThanks, performAction, requestExchange, sendMessage, sendThanks } from "./exchanges";
 import { createReport } from "./reports";
 import { listNotifications, markNotificationsRead, unreadCount } from "./notifications";
 import {
@@ -88,6 +88,8 @@ export const ROUTES: RouteSpec[] = [
   // 操作ごとに、保護者か子供かを処理の中で確かめる（11 §5.4 の表）
   { method: "POST", path: "/v1/exchanges/:id/actions", who: "either", handler: performAction },
   { method: "GET", path: "/v1/exchanges/:id/messages", who: "parent", handler: listMessages },
+  { method: "POST", path: "/v1/exchanges/:id/thanks", who: "child", handler: sendThanks },
+  { method: "GET", path: "/v1/thanks", who: "child", handler: listThanks },
   { method: "POST", path: "/v1/exchanges/:id/messages", who: "parent", handler: sendMessage },
   // 通報（11 §5.5）
   { method: "POST", path: "/v1/reports", who: "parent", handler: createReport },

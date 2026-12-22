@@ -1,6 +1,6 @@
 "use client";
 
-import { needsReading } from "@toy/shared";
+import { catchphraseLabel, needsReading, type CatchphraseKey } from "@toy/shared";
 import { createContext, useContext } from "react";
 
 /**
@@ -19,4 +19,10 @@ export function ToyName({ name, reading }: { name: string; reading?: string }) {
       {name}
     </>
   );
+}
+
+/** ひとこと（D-059 ①）。例：【ほぼ しんぴん！】【12/25まで！】 */
+export function Catchphrase({ value, until, className = "" }: { value?: CatchphraseKey | null; until?: string | null; className?: string }) {
+  if (!value) return null;
+  return <span className={`block font-extrabold text-cherry ${className}`}>{catchphraseLabel(value, until ?? null)}</span>;
 }

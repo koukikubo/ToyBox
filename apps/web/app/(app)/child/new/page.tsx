@@ -1,8 +1,15 @@
 "use client";
 
 import {
+  availableUntilRange,
   BLOCKED_CHILD_MESSAGE,
+  CATCHPHRASE_CHILD_MESSAGE,
+  CATCHPHRASE_KEYS,
+  CATCHPHRASES,
+  catchphraseLabel,
+  checkCatchphrase,
   checkNameReading,
+  type CatchphraseKey,
   conditionLabel,
   findBlocked,
   hasKanji,
@@ -17,7 +24,7 @@ import {
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ChildShell, ChildTitle, RequireChild, ToyPhoto } from "@/components/child-shell";
-import { ToyName } from "@/components/toy-name";
+import { Catchphrase, ToyName } from "@/components/toy-name";
 import { ErrorText } from "@/components/ui";
 import { api, errorMessage, type Category, type Child } from "@/lib/api";
 import { CATEGORY_ICON, CONDITION_ICON } from "@/lib/icons";
@@ -36,7 +43,7 @@ function readingWarning(name: string, reading: string): string | null {
 }
 
 /** 1つの画面に1つの質問（12 §5.4） */
-const STEPS = ["しゃしん", "なまえ", "なかま", "ようす", "かくにん"] as const;
+const STEPS = ["しゃしん", "なまえ", "なかま", "ようす", "ひとこと", "かくにん"] as const;
 
 type Photo = { imageId: string; url: string };
 
@@ -56,6 +63,8 @@ function NewListingPage({ child }: { child: Child }) {
   const [category, setCategory] = useState("");
   const [condition, setCondition] = useState<ToyCondition | "">("");
   const [description, setDescription] = useState("");
+  const [catchphrase, setCatchphrase] = useState<CatchphraseKey | null>(null);
+  const [availableUntil, setAvailableUntil] = useState("");
   const [finalChecks, setFinalChecks] = useState<boolean[]>([false, false]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,11 +100,16 @@ function NewListingPage({ child }: { child: Child }) {
   const nameKanji = hasKanji(name);
   const nameProblem = wordWarning(name) ?? readingWarning(name, nameReading);
   const descriptionProblem = wordWarning(description);
+  // ひとこと（D-059 ①）。状態と合わないものは選べない
+  const untilRange = availableUntilRange(new Date());
+  const phraseCheck = condition === "" ? null : checkCatchphrase(catchphrase, condition, availableUntil, new Date());
+  const catchphraseProblem = phraseCheck && "problem" in phraseCheck ? CATCHPHRASE_CHILD_MESSAGE[phraseCheck.problem] : null;
   const canNext = [
     photos.length > 0 && photoChecked,
     name.trim() !== "" && !nameProblem,
     category !== "",
     condition !== "" && !descriptionProblem,
+    !catchphraseProblem,
     finalChecks.every(Boolean),
   ][step];
 
@@ -109,7 +123,9 @@ function NewListingPage({ child }: { child: Child }) {
             ? (nameProblem ?? "なまえを いれてね")
             : step === 3 && descriptionProblem
               ? descriptionProblem
-              : step === 4
+              : step === 4 && catchphraseProblem
+                ? catchphraseProblem
+              : step === 5
                 ? "おうちのひとと いっしょに、ぜんぶ たしかめてね"
                 : "えらんでね",
       );
@@ -127,6 +143,8 @@ function NewListingPage({ child }: { child: Child }) {
           categoryId: category,
           condition,
           description: description.trim(),
+          catchphrase,
+          ...(catchphrase === "until" && { availableUntil }),
           checklistConfirmed: true,
         },
       });
@@ -281,10 +299,50 @@ function NewListingPage({ child }: { child: Child }) {
 
       {step === 4 && (
         <section className="mt-4">
+          <ChildTitle>📣 ひとこと つける？</ChildTitle>
+          <p className="mt-2 text-sm font-bold text-ink-soft">みた ひとが「いいな」って おもう ことばを えらんでみよう。ほんとうの ことだけ だよ</p>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <button onClick={() => setCatchphrase(null)} className={choice(catchphrase === null)} aria-pressed={catchphrase === null}>
+              つけない
+            </button>
+            {CATCHPHRASE_KEYS.map((k) => {
+              const fits = condition !== "" && (CATCHPHRASES[k].conditions as readonly string[]).includes(condition);
+              return (
+                <button
+                  key={k}
+                  disabled={!fits}
+                  onClick={() => setCatchphrase(k)}
+                  className={`${choice(catchphrase === k)} ${fits ? "" : "opacity-40"}`}
+                  aria-pressed={catchphrase === k}
+                >
+                  {k === "until" ? "【○/○まで！】" : catchphraseLabel(k, null)}
+                </button>
+              );
+            })}
+          </div>
+          {catchphrase === "until" && (
+            <label className="mt-4 block">
+              <span className="text-base font-bold">いつまで？（その ひが すぎたら、ひっこめるよ）</span>
+              <input
+                type="date"
+                className="toy-input mt-1 min-h-14 w-full text-lg"
+                min={untilRange.min}
+                max={untilRange.max}
+                value={availableUntil}
+                onChange={(e) => setAvailableUntil(e.target.value)}
+              />
+            </label>
+          )}
+        </section>
+      )}
+
+      {step === 5 && (
+        <section className="mt-4">
           <ChildTitle>👀 おうちのひとと かくにん</ChildTitle>
           <div className="toy-card mt-4 flex items-center gap-3 p-4">
             <ToyPhoto id="preview" url={photos[0]?.url ?? null} size="sm" />
             <div>
+              <Catchphrase value={catchphrase} until={availableUntil || null} className="text-sm" />
               <p className="text-xl font-extrabold"><ToyName name={name} reading={nameKanji ? nameReading : ""} /></p>
               <p className="text-sm text-ink-soft">{categoryName}・{condition && conditionLabel[condition]}</p>
             </div>

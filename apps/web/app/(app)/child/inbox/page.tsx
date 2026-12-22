@@ -1,6 +1,6 @@
 "use client";
 
-import { exchangeStatusChildLabel, isActive } from "@toy/shared";
+import { exchangeStatusChildLabel, isActive, THANKS_PHRASES, THANKS_STAMPS, type ThanksPhrase, type ThanksStamp } from "@toy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { ChildShell, ChildTitle, incomingCount, RequireChild, ToyPhoto } from "@/components/child-shell";
 import { EmptyNote, ErrorText, Loading } from "@/components/ui";
@@ -71,6 +71,7 @@ function InboxPage({ child }: { child: Child }) {
                 {/* 自分が もらう おもちゃを見せる */}
                 <Toys items={e.role === "requester" ? e.get : e.give} />
                 <p className="mt-2 text-lg font-bold">{exchangeStatusChildLabel[e.status]}</p>
+                {e.status === "completed" && <Thanks ex={e} />}
               </li>
             ))}
             {others.length === 0 && <EmptyNote>まだ ないよ</EmptyNote>}
@@ -146,5 +147,67 @@ function Incoming({ ex, onAnswered }: { ex: ChildExchange; onAnswered: (message:
         <button disabled={busy} onClick={() => void act("partner_child_decline")} className="toy-btn toy-btn-lg">🙅 いやだ</button>
       </div>
     </li>
+  );
+}
+
+/**
+ * 「ありがとう」を送る（D-059 ③）。決まったスタンプとことばから選ぶだけ（自由な文は書けない）
+ */
+function Thanks({ ex }: { ex: ChildExchange }) {
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState(ex.thanksSent ?? false);
+  const [stamp, setStamp] = useState<ThanksStamp | null>(null);
+  const [phrase, setPhrase] = useState<ThanksPhrase | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const other = ex.role === "requester" ? ex.partnerChild : ex.requesterChild;
+
+  if (sent) return <p className="mt-2 text-base font-bold">💌 ありがとうを おくったよ</p>;
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="toy-btn toy-btn-yellow mt-3 w-full">
+        💌 {other.nickname}に ありがとうを おくる
+      </button>
+    );
+  }
+  const pick = (on: boolean) => `rounded-2xl border-[3px] p-2 font-bold ${on ? "border-ink bg-sun" : "border-ink/20 bg-white"}`;
+  return (
+    <div className="mt-3 rounded-2xl bg-sun-light p-3">
+      <p className="text-base font-extrabold">スタンプを えらんでね</p>
+      <div className="mt-2 grid grid-cols-6 gap-1">
+        {(Object.keys(THANKS_STAMPS) as ThanksStamp[]).map((k) => (
+          <button key={k} onClick={() => setStamp(k)} className={`${pick(stamp === k)} text-2xl`} aria-pressed={stamp === k}>
+            {THANKS_STAMPS[k]}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-base font-extrabold">ことばを えらんでね</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {(Object.keys(THANKS_PHRASES) as ThanksPhrase[]).map((k) => (
+          <button key={k} onClick={() => setPhrase(k)} className={`${pick(phrase === k)} text-base`} aria-pressed={phrase === k}>
+            {THANKS_PHRASES[k]}
+          </button>
+        ))}
+      </div>
+      <ErrorText error={error} />
+      <button
+        disabled={!stamp || !phrase || busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            await api(`/v1/exchanges/${ex.id}/thanks`, { method: "POST", body: { stamp, phrase } });
+            setSent(true);
+          } catch (e) {
+            setError(errorMessage(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className="toy-btn toy-btn-red mt-3 w-full"
+      >
+        おくる
+      </button>
+    </div>
   );
 }

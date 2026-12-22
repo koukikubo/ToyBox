@@ -14,6 +14,10 @@ import {
   STEP_DEADLINE_DAYS,
   type ExchangeAction,
   type ExchangeStatus,
+  THANKS_PHRASES,
+  THANKS_STAMPS,
+  type ThanksPhrase,
+  type ThanksStamp,
 } from "@toy/shared";
 import { establishInTransaction, isReservationConflict } from "@toy/db";
 import type pg from "pg";
@@ -93,6 +97,7 @@ type Row = {
   rh_name: string;
   ph_name: string;
   receipts: string[] | null;
+  thanks_from: string[] | null;
 };
 
 const SELECT_ROWS = `
@@ -102,7 +107,8 @@ const SELECT_ROWS = `
          rc.nickname as rc_nickname, rc.avatar as rc_avatar, to_char(rc.birth_month, 'YYYY-MM') as rc_birth,
          pc.nickname as pc_nickname, pc.avatar as pc_avatar, to_char(pc.birth_month, 'YYYY-MM') as pc_birth,
          rh.display_name as rh_name, ph.display_name as ph_name,
-         (select array_agg(r.household_id) from app.exchange_receipts r where r.exchange_id = e.id) as receipts
+         (select array_agg(r.household_id) from app.exchange_receipts r where r.exchange_id = e.id) as receipts,
+         (select array_agg(t.from_household_id) from app.thanks t where t.exchange_id = e.id) as thanks_from
     from app.exchanges e
     join app.child_profiles rc on rc.id = e.requester_child_id
     join app.child_profiles pc on pc.id = e.partner_child_id
@@ -212,6 +218,8 @@ function view(c: Ctx, r: Row, items: ItemRow[], v: Viewer) {
     give: items.filter((i) => i.side === "give").map(toItem),
     get: items.filter((i) => i.side === "get").map(toItem),
     actions: availableActions(r, v),
+    // 終わった交換で、自分の側がもう「ありがとう」を送ったか（D-059 ③）。相手から届いたかは、ここでは見せない
+    thanksSent: (r.thanks_from ?? []).includes(v.householdId),
   };
   // 子供の画面には、相手の家庭の名前・期限・終わり方の理由・受け取りの確認を出さない（D-049）
   if (!v.isParent) return base;
@@ -750,4 +758,55 @@ export async function sendMessage(c: Ctx) {
     return m.rows[0];
   });
   return c.json({ id: msg.id, body: input.body, mine: true, sentAt: msg.sent_at.toISOString() }, 201);
+}
+
+// ---------------------------------------------------------------
+// ありがとう（D-059 ③）
+// ---------------------------------------------------------------
+
+const thanksSchema = z.object({
+  stamp: z.enum(Object.keys(THANKS_STAMPS) as [ThanksStamp, ...ThanksStamp[]]),
+  phrase: z.enum(Object.keys(THANKS_PHRASES) as [ThanksPhrase, ...ThanksPhrase[]]),
+});
+
+/**
+ * 交換が終わったら、子供が相手の子供に「ありがとう」を送る。決まったことばとスタンプから選ぶだけ。
+ * 1つの交換で、それぞれの側から1回だけ
+ */
+export async function sendThanks(c: Ctx) {
+  const v = viewerOf(c);
+  const id = idParam(c);
+  const input = await readJson(c, thanksSchema);
+  // 子供の画面からだけ。自分がかかわった交換でなければ 404（visibleWhere が子供で絞る）
+  const r = await loadRow(c, v, id);
+  if (r.status !== "completed") throw errors.thanksUnavailable();
+  const mine = r.requester_household_id === v.householdId;
+  try {
+    await c.var.db.query(
+      `insert into app.thanks (exchange_id, from_household_id, from_child_profile_id, to_child_profile_id, stamp, phrase, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, v.householdId, mine ? r.requester_child_id : r.partner_child_id, mine ? r.partner_child_id : r.requester_child_id, input.stamp, input.phrase, c.var.now],
+    );
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") throw errors.thanksAlreadySent();
+    throw e;
+  }
+  return c.body(null, 201);
+}
+
+/** 自分（子供）に届いた「ありがとう」。数は自分にだけ見せる（ほかの家庭には返さない） */
+export async function listThanks(c: Ctx) {
+  const { db, session } = c.var;
+  const { rows } = await db.query<{ stamp: ThanksStamp; phrase: ThanksPhrase; nickname: string; avatar: string; created_at: Date; total: number }>(
+    `select t.stamp, t.phrase, ch.nickname, ch.avatar, t.created_at, count(*) over ()::int as total
+       from app.thanks t join app.child_profiles ch on ch.id = t.from_child_profile_id
+      where t.to_child_profile_id = $1
+      order by t.created_at desc
+      limit 50`,
+    [session.childId],
+  );
+  return c.json({
+    total: rows[0]?.total ?? 0,
+    items: rows.map((t) => ({ stamp: t.stamp, phrase: t.phrase, from: { nickname: t.nickname, avatar: t.avatar }, createdAt: t.created_at.toISOString() })),
+  });
 }
