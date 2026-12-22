@@ -3,11 +3,12 @@ import { readJson, type Ctx } from "./context";
 import { ApiError, errors } from "./errors";
 import { hashRecoveryCode, verifyRecoveryCode } from "./parent-key";
 import { issueLoginToken, removePasskeys } from "./supabase-admin";
+import { limitByClient } from "./rate-limit";
 
 /**
  * 復旧コード（D-051）。パスキーをなくしたときに、メールアドレスと一緒に入れてログインし直す。
  * 見まちがえやすい文字（0・O・1・I・L・U）を除いた30文字から20文字（約98ビット）。
- * 当てずっぽうで当たらない長さにして、試せる回数の制限は置かない。
+ * 当てずっぽうで当たらない長さにする。試しの繰り返しは、接続元ごとの回数の制限で止める（D-062）。
  */
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE_LENGTH = 20;
@@ -55,6 +56,8 @@ export async function recoverAccount(c: Ctx) {
   const { db, now } = c.var;
   const email = input.email.trim().toLowerCase();
   const code = normalizeRecoveryCode(input.recoveryCode);
+  // 接続元ごとに数える（D-062。コードは当てずっぽうでは当たらない長さだが、試しの繰り返しを止める）
+  await limitByClient(c, "recovery");
 
   await db.query("begin");
   let result: { tokenHash: string; recoveryCode: string } | ApiError;

@@ -1,4 +1,5 @@
 import pg from "pg";
+import { deleteOldRateEvents } from "./rate-limit";
 import type { Env } from "./env";
 import { invalidatePendingWith, lockListingsOf, releaseExchange } from "./exchange-db";
 import { notify } from "./notify";
@@ -190,6 +191,8 @@ export async function runDaily(db: pg.ClientBase, deps: JobDeps, now: Date) {
     hiddenListings: () => endExpiredHidden(db, now, JOB_BATCH * 5),
     // 「来なかった」による一時停止を14日で解く（D-057）
     restrictions: () => liftExpiredRestrictions(db, now, JOB_BATCH * 5),
+    // 回数の制限の記録（D-062）
+    rateEvents: () => deleteOldRateEvents(db, now),
     oldNotifications: () => deleteCount(db, "delete from app.notification_outbox where created_at < $1", [ago(now, 30 * DAY_MS)]),
     oldEvidence: () =>
       deleteCount(

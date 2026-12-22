@@ -96,6 +96,8 @@ export async function call(path: string, opts: CallOptions = {}): Promise<Respon
   if (opts.token) headers.set("Authorization", `Bearer ${opts.token}`);
   if (opts.parentKey) headers.set("X-Parent-Mode", opts.parentKey);
   if (opts.childId) headers.set("X-Child-Id", opts.childId);
+  // 接続元ごとの回数の制限（D-062）に、ほかのテストの呼び出しが数えられないよう、呼び出しごとに別の接続元にする
+  if (!headers.has("CF-Connecting-IP")) headers.set("CF-Connecting-IP", `198.51.100.${Math.floor(Math.random() * 250) + 1}-${crypto.randomUUID()}`);
   let body: string | Uint8Array | undefined;
   const method = opts.method ?? "GET";
   if (opts.body instanceof Uint8Array) {

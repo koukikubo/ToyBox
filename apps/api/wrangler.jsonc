@@ -16,6 +16,9 @@
   // 定期実行（11 §5.6、src/jobs.ts の CRONS と同じ値）。無料プランは1アカウントに5つまで
   //   15分ごと：期限、毎日 3:17（日本時間）：削除・匿名化
   "triggers": { "crons": ["*/15 * * * *", "17 18 * * *"] },
+  // 回数の制限（11 §8 の「それ以外」、D-062）：ログインした利用者ごとに1分に120回まで。
+  // Workers の Rate Limiting の機能。数えるのは Cloudflare の拠点ごとで、おおよその数（厳密に数えるものは DB で数える）
+  "ratelimits": [{ "name": "REQUEST_LIMITER", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
   // 写真の置き場（11 §7）。検証環境・本番のバケットを作ったら、その名前に置き換える
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "toy-images" }],
   "vars": {

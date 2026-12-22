@@ -173,6 +173,11 @@ function authorize(spec: RouteSpec): MiddlewareHandler<AppEnv> {
     const token = /^Bearer (.+)$/.exec(c.req.header("Authorization") ?? "")?.[1];
     const claims = token ? await verifyAccessToken(c.env, token) : null;
     if (!claims || !UUID.test(claims.sub)) throw errors.unauthenticated();
+    // 1人で1分に120回まで（11 §8 の「それ以外」、D-062）
+    if (c.env.REQUEST_LIMITER) {
+      const { success } = await c.env.REQUEST_LIMITER.limit({ key: claims.sub });
+      if (!success) throw errors.rateLimited();
+    }
     c.set("claims", claims);
     // 登録の途中：家庭はまだないので、ここから先の確かめは処理の中で行う
     if (spec.who === "registering") return next();

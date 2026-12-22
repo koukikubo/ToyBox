@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { limitByClient } from "./rate-limit";
 import { pinSchema, readJson, type Ctx } from "./context";
 import { ApiError, errors } from "./errors";
 import { hashPin, hashRecoveryCode } from "./parent-key";
@@ -29,6 +30,8 @@ const signupSchema = z.object({
 export async function startSignup(c: Ctx) {
   const input = await readJson(c, signupSchema);
   const { db, now } = c.var;
+  // 招待コードを当てずっぽうで試されないよう、接続元ごとに数える（11 §8、D-062）。入力の形が正しい試しはすべて数える
+  await limitByClient(c, "signup");
   if (input.termsVersion !== c.env.TERMS_VERSION) {
     throw errors.invalid({ termsVersion: "最新の利用規約に同意してください" });
   }
