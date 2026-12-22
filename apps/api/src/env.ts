@@ -16,6 +16,8 @@ export type Env = {
   TERMS_VERSION: string;
   /** 写真の置き場（R2。ADR-06） */
   IMAGES: R2Bucket;
+  /** ログインした利用者ごとの回数の制限（D-062）。設定がない環境では数えない */
+  REQUEST_LIMITER?: RateLimit;
   /** 画面のドメイン（CORS で許可する） */
   ALLOWED_ORIGIN: string;
 };
