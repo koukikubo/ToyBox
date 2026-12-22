@@ -1,0 +1,166 @@
+# 15. 公開の手順（試験用）
+
+第7段階③（D-061）。**まず試験用だけを公開し**、スマホで実際に動きを確かめてから、本番を作る。作業は**開発者の Mac** で行う。秘密（パスワード・鍵）は、Mac の外（チャット、リポジトリ）に出さない。
+
+できあがるもの（`<アカウント>` は Cloudflare の workers.dev のサブドメイン）：
+
+| もの | アドレス | 中身 |
+|---|---|---|
+| 画面 | `https://toy-web-staging.<アカウント>.workers.dev` | `apps/web` の静的出力 |
+| API | `https://toy-api-staging.<アカウント>.workers.dev` | `apps/api` |
+| 管理画面 | `https://toy-admin-staging.<アカウント>.workers.dev` | `apps/api/src/admin`。Cloudflare Access で守る |
+| DB・ログイン | Supabase の試験用のプロジェクト | — |
+| 写真 | R2 のバケット `toy-images-staging` | — |
+
+**費用**：すべて無料の範囲（0円）。ただし、Cloudflare の **R2** と **Zero Trust**（管理画面の守り）は、使い始めるときに**クレジットカードの登録を求められることがある**（無料の範囲なら請求はされない）。登録するかどうかは、開発者が Mac での作業のときに決める。登録しない場合は、写真の置き場と管理画面の守り方を考え直す必要があるので、作業を止めて相談する。
+
+---
+
+## 0. Mac の準備
+
+1. Node.js 22、Git を入れる
+2. リポジトリを取ってきて、道具を入れる
+
+   ```bash
+   git clone https://github.com/koukikubo/ToyBox.git
+   ```
+
+   ```bash
+   cd ToyBox && npm ci
+   ```
+
+3. Cloudflare にログインする（ブラウザが開く）
+
+   ```bash
+   npx wrangler login
+   ```
+
+4. 秘密を作るための道具を確かめる：`openssl rand -base64 32` を実行して、ランダムな文字列が出ればよい
+
+**作業の途中で出てくる値の控え方**
+- **秘密ではない値**（プロジェクトの ID、アドレス、publishable key、Hyperdrive の ID など）：設定ファイルの `REPLACE_…` に書き込む。最後に変更の束（PR）として出す
+- **秘密の値**（DB のパスワード、secret key、`toy_api` のパスワード）：Mac のパスワードのアプリに控える。ファイルには書かない
+
+---
+
+## 1. Supabase（試験用のプロジェクト）
+
+1. Supabase の管理画面で **New project**
+   - 名前：`toy-staging`、地域：**Tokyo（Northeast Asia）**
+   - DB のパスワード：自動で作られたものを、パスワードのアプリに控える
+2. プロジェクトの ID（URL の `https://<ID>.supabase.co` の部分）を控える → `REPLACE_STAGING_PROJECT_REF`
+3. **Project Settings → API Keys**
+   - `sb_publishable_…`（公開してよい鍵）→ `deploy/staging.env` の `REPLACE_STAGING_PUBLISHABLE_KEY`
+   - `sb_secret_…`（秘密の鍵）→ パスワードのアプリへ。§2 の手順 5 で使う
+4. **Data API**：公開するスキーマ（Exposed schemas）に `app` を**入れない**（最初の設定のまま `public` だけ）
+5. **Authentication → Sign In / Providers**：**Allow new users to sign up を切る**（利用者は API が招待コードを確かめてから作る。D-043）
+6. **Authentication → URL Configuration**：Site URL を画面のアドレス `https://toy-web-staging.<アカウント>.workers.dev` にする
+7. **Authentication → Passkeys**（ベータ）：有効にする
+   - Relying Party ID：`toy-web-staging.<アカウント>.workers.dev`（`https://` を付けない）
+   - Allowed origins：`https://toy-web-staging.<アカウント>.workers.dev`
+   - **注意**：この値を後で変えると、登録したパスキーがすべて使えなくなる。§2 の手順 1 でサブドメインを決めてから入れる
+
+## 2. Cloudflare
+
+1. **workers.dev のサブドメインを決める**（Workers & Pages → 右側の Subdomain）。決めた名前 → `REPLACE_ACCOUNT_SUBDOMAIN`。後で変えるとアドレスとパスキーが変わるので、変えない前提で決める
+2. **R2 を有効にし**、バケットを作る：`toy-images-staging`（公開のアクセスは**有効にしない**。写真は API から配る）
+3. **DB のつなぎ口（Hyperdrive）を作る**
+   - 先に Supabase の **SQL Editor** で、API 用のロールにパスワードを付ける（パスワードは `openssl rand -base64 32` で作り、パスワードのアプリに控える。記号 `/` `+` `=` は URL で困るので、出たら作り直すか英数字だけにする）
+
+     ```sql
+     alter role toy_api with login password 'ここに作ったパスワード';
+     ```
+
+   - Supabase の **Connect** で **Direct connection** の接続文字列を見て、ユーザーを `toy_api` に替えて作る（Cloudflare の手順は Direct connection を勧めている）
+
+     ```bash
+     npx wrangler hyperdrive create toy-staging --connection-string="postgresql://toy_api:<パスワード>@db.<プロジェクトのID>.supabase.co:5432/postgres"
+     ```
+
+   - **つながらないと言われたら**（Supabase の無料プランの Direct connection は IPv6 だけのため。10 F-06）：**Session pooler** の文字列で作り直す。ユーザー名は `toy_api.<プロジェクトのID>`、ホストは `aws-0-<地域>.pooler.supabase.com`、ポートは `5432`
+   - 出てきた ID → `REPLACE_STAGING_HYPERDRIVE_ID`（`apps/api/wrangler.jsonc` と `wrangler.admin.jsonc` の2か所）
+4. 設定ファイルの `REPLACE_…` をすべて置き換える（`deploy/staging.env`、`apps/api/wrangler.jsonc`、`apps/api/wrangler.admin.jsonc`）。管理画面の `REPLACE_TEAM_NAME`・`REPLACE_STAGING_ACCESS_AUD` は §5 で決まるので、いったん仮の文字（例：`pending`）にしておく
+5. **API の秘密を置く**（値は聞かれたときに貼り付ける。画面にもログにも残らない）
+
+   ```bash
+   cd apps/api && npx wrangler secret put SUPABASE_SECRET_KEY --env staging
+   ```
+
+   ```bash
+   npx wrangler secret put PARENT_MODE_SECRET --env staging
+   ```
+
+   `PARENT_MODE_SECRET` には `openssl rand -base64 48` で作った値を入れる（控えは要らない。替えると保護者モードの PIN の入れ直しが要るだけ）
+
+## 3. DB を作る（マイグレーション）
+
+Supabase の **Connect → Session pooler** の文字列（ユーザーは `postgres.<プロジェクトのID>`、パスワードは §1 の DB のパスワード）を使う。リポジトリの一番上で：
+
+```bash
+npx supabase@3.7.0 db push --remote="postgresql://postgres.<プロジェクトのID>:<DBのパスワード>@aws-0-<地域>.pooler.supabase.com:5432/postgres"
+```
+
+`supabase/migrations` のファイルが順に当たる（テーブル、API のロール、おもちゃの種類）。2回目からは、新しいファイルだけが当たる。
+
+続けて、Supabase の **SQL Editor** で、試験用の地域と、管理画面に入れる人を入れる：
+
+```sql
+insert into app.regions (name) values ('試験の地域');
+insert into app.admins (email) values ('管理画面に GitHub でログインするときのメールアドレス');
+```
+
+## 4. 送り出す
+
+```bash
+bash scripts/deploy-staging.sh
+```
+
+型とテスト → API → 管理画面 → 画面 の順に送り出し、最後に API の `/health` を確かめる。`REPLACE_…` が残っていると、何もせずに止まる。
+
+## 5. 管理画面を守る（Cloudflare Access）
+
+1. Cloudflare の **Zero Trust** を始める（チーム名を決める → `REPLACE_TEAM_NAME`。無料プランを選ぶ）
+2. **Settings → Authentication** で、ログインの方法に **GitHub** を足す（画面の案内のとおり、GitHub の OAuth アプリを作る）。GitHub の2段階認証を有効にしておく（D-043）
+3. Workers & Pages → `toy-admin-staging` → **Settings → Domains & Routes** → workers.dev の **Enable Cloudflare Access**
+   - 入れてよいメールアドレスを、§3 で `app.admins` に入れたものだけにする
+4. Zero Trust → **Access → Applications** で、できたアプリの **AUD タグ**を控える → `REPLACE_STAGING_ACCESS_AUD`
+5. `apps/api/wrangler.admin.jsonc` の仮の文字を置き換えて、もう一度送り出す（`bash scripts/deploy-staging.sh`）
+6. 確かめる：別のブラウザ（ログインしていない状態）で管理画面を開くと、Cloudflare のログインの画面が出る。ログインすると管理画面のホームが出る
+
+## 6. 監視を動かす（docs/14_operations.md §1）
+
+GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-staging.<アカウント>.workers.dev/health` を置く。試験用のバックアップは取らない（本番を作るときに §2 の手順で設定する）。
+
+## 7. スマホで確かめる
+
+| 確かめること | 見るところ |
+|---|---|
+| 画面が開く。ホーム画面に追加できる | iPhone の Safari、Android の Chrome |
+| 招待コードで登録し、**パスキー**を作れる。いったんログアウトして、パスキーでログインし直せる | 登録・ログインの画面 |
+| 復旧コードでログインし直せる | 復旧の画面 |
+| 子供の登録、保護者モードの PIN | 保護者の画面 |
+| 写真を撮って出品し、保護者が承認し、別の家庭から「探す」に出る | 2台のスマホか、2つのブラウザ |
+| 交換の申し込み → 両方の保護者の承認 → メッセージ → 受取確認 | 同上 |
+| 写真に位置情報が残っていない（ADR-06） | 送った写真を落として、情報を見る |
+| 通報で一時停止になり、管理画面に出る | 管理画面 |
+
+最初の招待コードは、管理画面の「受け付け・招待」で作る。
+
+うまくいかないところは、Cloudflare の Workers のログ（API・管理画面）と、ブラウザの開発者ツールのコンソールを見る。
+
+## 8. 設定ファイルを変更の束にする
+
+`REPLACE_…` を置き換えた設定ファイル（秘密は入っていない）を、ブランチを切って PR にする。秘密が入っていないことを、出す前に確かめる。
+
+```bash
+git diff
+```
+
+---
+
+## まだ確かめていないこと（試験用で確かめる）
+
+- Hyperdrive から Supabase の Direct connection（IPv6）につながるか（10 F-06）
+- Supabase のパスキー（ベータ）が、workers.dev のアドレスで登録・ログインできるか
+- 画面の安全のための設定（`scripts/web-headers.mjs` が作る Content-Security-Policy）で、本物の Supabase へのログインが止められないか（手元では、見本の API で画面が壊れないことだけを確かめた）
+- 定期実行（Cron Triggers）が、無料プランの CPU 時間（10ms）に収まるか（11 §5.6）

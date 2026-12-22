@@ -27,6 +27,25 @@
     "TERMS_VERSION": "draft",
     // 画面の場所（Cloudflare の無料のアドレス ○○.pages.dev。D-051）。検証環境・本番で置き換える
     "ALLOWED_ORIGIN": "http://localhost:3000"
-  }
+  },
   // PARENT_MODE_SECRET、SUPABASE_SECRET_KEY は秘密の設定（wrangler secret put）だけに置く。ここには書かない
+
+  // 環境ごとの設定（docs/15_deploy.md）。公開：npx wrangler deploy --env staging
+  // 下の「REPLACE_…」は、Cloudflare と Supabase で作ったものの値に置き換える（秘密ではない値だけ）
+  "env": {
+    // 試験用（toy-api-staging.<アカウント>.workers.dev）
+    "staging": {
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_STAGING_HYPERDRIVE_ID" }],
+      "triggers": { "crons": ["*/15 * * * *", "17 18 * * *"] },
+      "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "toy-images-staging" }],
+      "preview_urls": false,
+      "vars": {
+        "AUTH_ISSUER": "https://REPLACE_STAGING_PROJECT_REF.supabase.co/auth/v1",
+        "AUTH_JWKS_URL": "https://REPLACE_STAGING_PROJECT_REF.supabase.co/auth/v1/.well-known/jwks.json",
+        "SUPABASE_URL": "https://REPLACE_STAGING_PROJECT_REF.supabase.co",
+        "TERMS_VERSION": "draft",
+        "ALLOWED_ORIGIN": "https://toy-web-staging.REPLACE_ACCOUNT_SUBDOMAIN.workers.dev"
+      }
+    }
+  }
 }

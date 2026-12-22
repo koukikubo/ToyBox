@@ -1,0 +1,19 @@
+// 画面（静的出力）を Cloudflare の Workers の静的アセットとして配る（ADR-02、D-061）。
+// スクリプトは動かさず、out/ のファイルだけを配る。ヘッダーは out/_headers（scripts/web-headers.mjs が作る）。
+// 公開の手順は docs/15_deploy.md
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "toy-web",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    // 見つからないページは Next.js が作った 404.html を返す
+    "not_found_handling": "404-page"
+  },
+  // プレビュー用のアドレスは作らない（試験用・本番のアドレスだけにする）
+  "preview_urls": false,
+  "env": {
+    // 試験用（toy-web-staging.<アカウント>.workers.dev）
+    "staging": {}
+  }
+}
