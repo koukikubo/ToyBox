@@ -62,3 +62,28 @@ export const LISTING_NAME_READING_MAX = 80;
 export function isValidReading(reading: string): boolean {
   return READING.test(reading) && !hasKanji(reading);
 }
+
+/** よみがなの問題（D-063）。名前に漢字があるときだけ要る */
+export type NameReadingProblem = "required" | "invalid";
+
+/**
+ * 名前とよみがなを確かめる。問題がなければ、残すよみがな（漢字がなければ空）を返す。
+ * 画面（書いている途中に知らせる）と API（断る）の両方で使う
+ */
+export function checkNameReading(name: string, reading: string | undefined): { reading: string } | { problem: NameReadingProblem } {
+  if (!hasKanji(name)) return { reading: "" };
+  const r = reading?.trim() ?? "";
+  if (r === "") return { problem: "required" };
+  if (!isValidReading(r)) return { problem: "invalid" };
+  return { reading: r };
+}
+
+export const NAME_READING_CHILD_MESSAGE: Record<NameReadingProblem, string> = {
+  required: "かんじを つかったら、よみがなも いれてね",
+  invalid: "よみがなは ひらがなか カタカナで いれてね",
+};
+
+export const NAME_READING_PARENT_MESSAGE: Record<NameReadingProblem, string> = {
+  required: "名前に漢字を使うときは、よみがなも入れてください",
+  invalid: "よみがなは、ひらがなかカタカナで入れてください",
+};

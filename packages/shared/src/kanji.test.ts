@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasKanji, isValidReading, KANJI_BY_GRADE, kanjiGrade, needsReading, schoolGrade } from "./kanji";
+import { checkNameReading, hasKanji, isValidReading, KANJI_BY_GRADE, kanjiGrade, needsReading, schoolGrade } from "./kanji";
 
 /** ふりがな（D-058 ②） */
 describe("学年別漢字配当表", () => {
@@ -55,5 +55,15 @@ describe("読みを出すか", () => {
     expect(isValidReading("ドクターイエロー 923")).toBe(true);
     expect(isValidReading("新かんせん")).toBe(false);
     expect(isValidReading("")).toBe(false);
+  });
+});
+
+describe("名前とよみがな（D-063）", () => {
+  it("漢字があれば必須で、ひらがな・カタカナだけ。なければ空で残す", () => {
+    expect(checkNameReading("でんしゃ", "でんしゃ")).toEqual({ reading: "" });
+    expect(checkNameReading("新幹線", undefined)).toEqual({ problem: "required" });
+    expect(checkNameReading("新幹線", "  ")).toEqual({ problem: "required" });
+    expect(checkNameReading("新幹線", "新かんせん")).toEqual({ problem: "invalid" });
+    expect(checkNameReading("新幹線", " しんかんせん ")).toEqual({ reading: "しんかんせん" });
   });
 });

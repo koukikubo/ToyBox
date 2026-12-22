@@ -2,10 +2,11 @@
 
 import {
   BLOCKED_PARENT_MESSAGE,
+  checkNameReading,
   conditionLabel,
   findBlocked,
   hasKanji,
-  isValidReading,
+  NAME_READING_PARENT_MESSAGE,
   LISTING_CHECKLIST,
   LISTING_DESCRIPTION_MAX,
   LISTING_NAME_MAX,
@@ -153,15 +154,8 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
     return r ? BLOCKED_PARENT_MESSAGE[r] : null;
   };
   const nameKanji = hasKanji(name);
-  const nameProblem =
-    blocked(name) ??
-    (!nameKanji
-      ? null
-      : nameReading.trim() === ""
-        ? "名前に漢字を使うときは、よみがなも入れてください"
-        : !isValidReading(nameReading.trim())
-          ? "よみがなは、ひらがなかカタカナで入れてください"
-          : blocked(nameReading));
+  const reading = checkNameReading(name, nameReading);
+  const nameProblem = blocked(name) ?? ("problem" in reading ? NAME_READING_PARENT_MESSAGE[reading.problem] : blocked(reading.reading));
   const descriptionProblem = blocked(description);
   useEffect(() => {
     api<{ items: Category[] }>("/v1/categories").then((r) => setCategories(r.items)).catch(() => undefined);
@@ -176,7 +170,7 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
         try {
           await api(`/v1/listings/${listing.id}`, {
             method: "PATCH",
-            body: { name: name.trim(), nameReading: nameKanji ? nameReading.trim() : "", categoryId, condition, description: description.trim() },
+            body: { name: name.trim(), nameReading: "reading" in reading ? reading.reading : "", categoryId, condition, description: description.trim() },
           });
           onClose(true);
         } catch (err) {

@@ -12,11 +12,17 @@ export type BlockedReason = "hurtful" | "obscene" | "contact";
 
 /** 相手を傷つける言葉（そろえた後の形で書く。ひらがな・小文字） */
 const HURTFUL = [
-  "しね", "しんで", "しんじまえ", "ころす", "ころしてやる", "ころされろ", "きえろ", "うざい", "うざっ", "きもい", "きしょい",
-  "ばか", "あほ", "まぬけ", "のろま", "くず", "くそ", "ぶす", "ぶさいく", "でぶ", "きちがい", "がいじ",
+  "しんじまえ", "ころす", "ころしてやる", "ころされろ", "きえろ", "うざい", "うざっ", "きもい", "きしょい",
+  "ばか", "あほ", "まぬけ", "のろま", "くず", "ぶす", "ぶさいく", "でぶ", "きちがい", "がいじ",
   "死ね", "死んで", "殺す", "殺して", "消えろ", "馬鹿", "阿呆", "屑", "糞",
   "fuck", "shit", "bitch", "idiot", "stupid",
 ];
+
+/**
+ * 言葉の頭でだけ止める言葉（ほかの言葉の中にふつうに出てくるため）。
+ * 例：「たのしんで」の「しんで」、「やくそく」「かぞくそろって」の「くそ」、「かわいいしね」の「しね」
+ */
+const HURTFUL_AT_HEAD = ["しね", "しんで", "くそ"];
 
 /** いやらしい言葉 */
 const OBSCENE = [
@@ -69,6 +75,15 @@ function latinText(text: string): string {
     .replace(/(?<![a-z])([a-z])[^a-z\p{L}\p{N}]+(?=[a-z](?![a-z]))/gu, "$1");
 }
 
+/**
+ * 言葉の頭で比べる。空白や記号で区切った、それぞれのかたまりの頭と、文全体の頭を見る
+ * （「し ね」のように1文字ずつ離して書いたものも、文の頭なら止める）
+ */
+function startsAny(text: string, words: readonly string[]): boolean {
+  const heads = [normalizeForCheck(text), ...text.split(/[^\p{L}\p{N}ー]+/u).map(normalizeForCheck)];
+  return words.some((w) => heads.some((h) => h.startsWith(w)));
+}
+
 function containsAny(text: string, words: readonly string[]): boolean {
   let s = normalizeForCheck(text);
   for (const w of ALLOWED_NORMALIZED) s = s.split(w).join("・");
@@ -93,7 +108,7 @@ function containsContact(text: string): boolean {
 
 /** 使ってはいけない言葉が入っていれば、その種類を返す。メッセージでは連絡先も調べる */
 export function findBlocked(text: string, opts: { contact?: boolean } = {}): BlockedReason | null {
-  if (containsAny(text, HURTFUL)) return "hurtful";
+  if (containsAny(text, HURTFUL) || startsAny(text, HURTFUL_AT_HEAD)) return "hurtful";
   if (containsAny(text, OBSCENE)) return "obscene";
   if (opts.contact && containsContact(text)) return "contact";
   return null;

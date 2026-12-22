@@ -2,10 +2,11 @@
 
 import {
   BLOCKED_CHILD_MESSAGE,
+  checkNameReading,
   conditionLabel,
   findBlocked,
   hasKanji,
-  isValidReading,
+  NAME_READING_CHILD_MESSAGE,
   LISTING_CHECKLIST,
   LISTING_DESCRIPTION_MAX,
   LISTING_IMAGES_MAX,
@@ -28,12 +29,10 @@ function wordWarning(text: string): string | null {
   return r && r !== "contact" ? BLOCKED_CHILD_MESSAGE[r] : null;
 }
 
-/** よみがなの知らせ（D-058 ②）。名前に漢字があるときだけ */
+/** よみがなの知らせ（D-058 ②、D-063）。名前に漢字があるときだけ */
 function readingWarning(name: string, reading: string): string | null {
-  if (!hasKanji(name)) return null;
-  if (reading.trim() === "") return "かんじを つかったら、よみがなも いれてね";
-  if (!isValidReading(reading.trim())) return "よみがなは ひらがなか カタカナで いれてね";
-  return wordWarning(reading);
+  const r = checkNameReading(name, reading);
+  return "problem" in r ? NAME_READING_CHILD_MESSAGE[r.problem] : wordWarning(r.reading);
 }
 
 /** 1つの画面に1つの質問（12 §5.4） */
