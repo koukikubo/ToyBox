@@ -115,6 +115,23 @@ export function createApp(routes: RouteSpec[] = ROUTES) {
   // 写真（だれでも見られる。キーは推測できない。D-051）
   app.get("/images/:key", serveImage);
 
+  // 死活監視（ADR-09、D-060）。GitHub Actions が定期的に呼ぶ。DB まで届くかも確かめる。
+  // だれでも呼べるため、中身（エラーの文言、件数など）は返さない
+  app.get("/health", async (c) => {
+    const db = new pg.Client({ connectionString: c.env.HYPERDRIVE.connectionString });
+    db.on("error", () => {});
+    try {
+      await db.connect();
+      await db.query("select 1");
+      return c.json({ status: "ok" }, 200, { "Cache-Control": "no-store" });
+    } catch (e) {
+      console.error("health_db_error", e instanceof Error ? e.name : typeof e);
+      return c.json({ status: "error" }, 503, { "Cache-Control": "no-store" });
+    } finally {
+      c.executionCtx.waitUntil(db.end().catch(() => {}));
+    }
+  });
+
   app.notFound(() => {
     throw errors.notFound();
   });

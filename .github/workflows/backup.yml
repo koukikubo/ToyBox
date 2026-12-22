@@ -1,0 +1,78 @@
+# 毎日のバックアップ（ADR-07、D-041、D-060）。
+# Supabase の DB を書き出し（メッセージの中身は除く）、公開鍵で暗号化して、R2 の非公開のバケットに置く。
+# 14日を過ぎたものは、R2 のライフサイクルのルールで自動で消える。
+# このリポジトリは公開なので、実行のログはだれでも読める。秘密やデータの中身をログに出さない。
+# 公開の前は、リポジトリの変数 BACKUP_ENABLED が true でないので何もしない（docs/14_operations.md §2）
+name: バックアップ
+
+on:
+  schedule:
+    # 毎日 日本時間 3:41（UTC 18:41）
+    - cron: "41 18 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: DB を書き出して R2 に置く
+    if: vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # 秘密は「production」の環境だけに置く（main のブランチからだけ使えるようにする）
+    environment: production
+    env:
+      DO_NOT_TRACK: "1"
+      SUPABASE_CLI: supabase@3.7.0
+      WORK: ${{ runner.temp }}/backup
+    steps:
+      - name: 暗号化の道具（age）を入れる
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+
+      - name: DB を書き出す（ロール・定義・データ。データからメッセージの中身を除く）
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          umask 077
+          mkdir -p "$WORK/dump"
+          npx --yes "$SUPABASE_CLI" db dump --remote="$DB_URL" --role-only -f "$WORK/dump/roles.sql"
+          npx --yes "$SUPABASE_CLI" db dump --remote="$DB_URL" -f "$WORK/dump/schema.sql"
+          npx --yes "$SUPABASE_CLI" db dump --remote="$DB_URL" --data-only --use-copy -x app.messages -f "$WORK/dump/data.sql"
+          # 空のファイルを保存しないよう確かめる（中身はログに出さない）
+          for f in roles schema data; do test -s "$WORK/dump/$f.sql" || { echo "::error::$f.sql が空です"; exit 1; }; done
+          grep -q '^COPY "app"."households"' "$WORK/dump/data.sql" || { echo "::error::data.sql に households がありません"; exit 1; }
+          if grep -q '^COPY "app"."messages"' "$WORK/dump/data.sql"; then echo "::error::メッセージの中身が入っています"; exit 1; fi
+
+      - name: 公開鍵で暗号化する（復元に使う秘密鍵は GitHub に置かない）
+        env:
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          umask 077
+          tar -C "$WORK/dump" -czf - . | age -r "$AGE_RECIPIENT" > "$WORK/backup.tar.gz.age"
+          test -s "$WORK/backup.tar.gz.age"
+
+      - name: R2 に置く
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          BUCKET: ${{ vars.BACKUP_BUCKET }}
+          # R2 は地域を使わないが、AWS CLI は値を求める（Cloudflare の手順のとおり auto）
+          AWS_DEFAULT_REGION: auto
+          # 新しい AWS CLI が既定で付けるチェックサムを、必要なときだけにする
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          key="daily/$(date -u +%Y-%m-%dT%H%M%SZ).tar.gz.age"
+          aws s3 cp "$WORK/backup.tar.gz.age" "s3://$BUCKET/$key" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "保存しました：$key（$(stat -c %s "$WORK/backup.tar.gz.age") バイト）"
+
+      - name: 書き出したファイルを消す
+        if: always()
+        run: rm -rf "$WORK"

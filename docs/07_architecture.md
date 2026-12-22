@@ -107,6 +107,7 @@ Cloudflare は新しいプロジェクトに Pages ではなく Workers を勧�
 | 要件 | RPO 24時間（D-031）／別の場所に暗号化して14日保存（NFR-AV-05）／3か月に1回の復元訓練（NFR-AV-06） |
 | 方式 | GitHub Actions の定期実行で、PostgreSQL のダンプを毎日取り、暗号化して R2 のバックアップ用バケットに保存する。14日を過ぎたものは自動で削除する |
 | 理由 | Supabase の無料プランには自動バックアップがないため [S-19] |
+| **実装（D-060）** | `.github/workflows/backup.yml`。Supabase の公式の手順（`supabase db dump` でロール・定義・データの3つ）で書き出し、データから `app.messages` を除く。`age` の**公開鍵**で暗号化する（秘密鍵は開発者の手元だけ）。R2 の非公開のバケットに置き、14日の削除は R2 のライフサイクルのルールで行う。GitHub Actions は IPv6 で接続できないため、Supabase の**セッションプーラー**（IPv4）を使う。設定と復元の手順は [14_operations.md](./14_operations.md) |
 
 ### ADR-08：メールは使わない（D-051。D-050 の Resend は取り消し）
 
@@ -119,6 +120,8 @@ Cloudflare は新しいプロジェクトに Pages ではなく Workers を勧�
 **決定（D-050）**：**Resend の無料プラン**（月3,000通、1日100通。Supabase Auth の SMTP にも使う）。Cloudflare のメール送信は、無料プランでは自分のアカウントで確認したアドレスにしか送れず、利用者に送るには Workers の有料プランが要るため選ばない。日本の携帯キャリアのメールへの届きやすさは、検証環境で確かめる
 
 ### ADR-09：監視（D-055 で決定）
+
+**実装（D-060）**：API の `GET /health`（DB まで届くかを確かめる）を、`.github/workflows/health.yml` が15分ごとに呼ぶ。手順は [14_operations.md](./14_operations.md) §1。
 
 **決定（D-055）**：新しいサービスには登録しない。死活監視は GitHub Actions の定期実行で API の `/health` を呼び、失敗したら GitHub の通知で知る（定期実行は数分〜十数分遅れることがある）。エラーは Cloudflare の Workers のログで見る。以下は決める前の方針
 
