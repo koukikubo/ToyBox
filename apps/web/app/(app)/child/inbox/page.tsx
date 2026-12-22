@@ -6,6 +6,7 @@ import { ChildShell, ChildTitle, incomingCount, RequireChild, ToyPhoto } from "@
 import { EmptyNote, ErrorText, Loading } from "@/components/ui";
 import { api, apiAll, errorMessage, newIdempotencyKey, type Child, type ChildExchange, type ExchangeItem, type Page } from "@/lib/api";
 import { avatarEmoji } from "@/lib/avatar";
+import { ToyName } from "@/components/toy-name";
 
 /** C-05 とどいた（FR-041）。届いた申し込みに「いいよ」「いやだ」で答え、交換のようすを見る */
 export default function Inbox() {
@@ -86,7 +87,7 @@ function Toys({ items }: { items: ExchangeItem[] }) {
       {items.map((i) => (
         <span key={i.listingId} className="flex items-center gap-2 rounded-2xl border-2 border-ink bg-white p-1 pr-2">
           <ToyPhoto id={i.listingId} url={i.coverImageUrl} size="sm" />
-          <span className="text-sm font-bold">{i.name}</span>
+          <span className="text-sm font-bold"><ToyName name={i.name} reading={i.nameReading} /></span>
         </span>
       ))}
     </span>

@@ -1,3 +1,4 @@
+import { rejectBlockedWords } from "./words";
 import {
   ACTIVE_STATUSES,
   AUTO_COMPLETE_DAYS,
@@ -126,11 +127,11 @@ async function loadRow(c: Ctx, v: Viewer, id: string): Promise<Row> {
   return rows[0];
 }
 
-type ItemRow = { exchange_id: string; listing_id: string; side: "give" | "get"; name: string; cover_key: string | null };
+type ItemRow = { exchange_id: string; listing_id: string; side: "give" | "get"; name: string; name_reading: string; cover_key: string | null };
 
 async function loadItems(c: Ctx, ids: string[]) {
   const { rows } = await c.var.db.query<ItemRow>(
-    `select i.exchange_id, i.listing_id, i.side, l.name, ${COVER_KEY} as cover_key
+    `select i.exchange_id, i.listing_id, i.side, l.name, l.name_reading, ${COVER_KEY} as cover_key
        from app.exchange_items i join app.listings l on l.id = i.listing_id
       where i.exchange_id = any($1::uuid[])
       order by l.name, l.id`,
@@ -200,7 +201,7 @@ function view(c: Ctx, r: Row, items: ItemRow[], v: Viewer) {
     // 他の家庭の子供は年齢帯だけ（NFR-PR-07、D-048）
     ageBand: ageBand(birth, c.var.now),
   });
-  const toItem = (i: ItemRow) => ({ listingId: i.listing_id, name: i.name, coverImageUrl: imageUrl(c, i.cover_key) });
+  const toItem = (i: ItemRow) => ({ listingId: i.listing_id, name: i.name, nameReading: i.name_reading, coverImageUrl: imageUrl(c, i.cover_key) });
   const base = {
     id: r.id,
     role,
@@ -719,6 +720,8 @@ export async function sendMessage(c: Ctx) {
   const v = viewerOf(c);
   const id = idParam(c);
   const input = await readJson(c, messageSchema);
+  // 使ってはいけない言葉と連絡先（SNS の ID・電話番号など）は送れない（D-058 ①）
+  rejectBlockedWords({ body: input.body }, "parent", { contact: true });
   const { db, now } = c.var;
   const row = await loadRow(c, v, id);
   const recent = await db.query<{ n: number }>(

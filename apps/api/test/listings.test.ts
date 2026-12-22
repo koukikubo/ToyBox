@@ -35,7 +35,8 @@ async function apply(fam: TestFamily, overrides: Json = {}, images?: string[]) {
 
 /** 申請して承認し、公開中の出品を作る */
 async function published(fam: TestFamily, name = "公開中のおもちゃ") {
-  const res = await apply(fam, { name });
+  // 名前に漢字があれば、よみがなが要る（D-058 ②）
+  const res = await apply(fam, { name, nameReading: "おもちゃ" });
   expect(res.status).toBe(201);
   const id = (await json(res)).id as string;
   const key = await enterParentMode(fam);
@@ -318,7 +319,7 @@ describe("保護者の承認・却下・取り下げ・編集（FR-024, 025、BR
       method: "PATCH",
       token: fam.token,
       parentKey: key,
-      body: { name: "直した名前", description: "直した説明" },
+      body: { name: "直した名前", nameReading: "なおした なまえ", description: "直した説明" },
     });
     expect(res.status).toBe(expected);
     const row = await (await admin()).query<{ name: string }>("select name from app.listings where id = $1", [id]);

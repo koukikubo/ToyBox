@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ChildEmpty, ChildShell, ChildTitle, RequireChild, ToyPhoto } from "@/components/child-shell";
 import { ErrorText, Loading } from "@/components/ui";
 import { apiAll, errorMessage, type Child, type MyListing } from "@/lib/api";
+import { ToyName } from "@/components/toy-name";
 
 const STATUS_COLOR: Partial<Record<ListingStatus, string>> = {
   pending_approval: "bg-sun",
@@ -44,7 +45,7 @@ function MinePage({ child }: { child: Child }) {
           {items.map((l) => (
             <li key={l.id} className="toy-card p-2.5">
               <ToyPhoto id={l.id} url={l.coverImageUrl} alt={l.name} />
-              <p className="mt-2 font-extrabold">{l.name}</p>
+              <p className="mt-2 font-extrabold"><ToyName name={l.name} reading={l.nameReading} /></p>
               <span className={`toy-sticker mt-2 block transform-none rounded-xl text-center ${STATUS_COLOR[l.status] ?? "bg-white"}`}>
                 {listingStatusChildLabel[l.status]}
               </span>
