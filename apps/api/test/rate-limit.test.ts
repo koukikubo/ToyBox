@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { jpeg } from "./images";
 import { admin, call, errorCode, newFamily, testEnv } from "./support";
-import { IMAGES_PER_HOUR } from "../src/listings";
 import { deleteOldRateEvents, LIMITS } from "../src/rate-limit";
 
 /** 回数の制限（11 §8、D-062） */
@@ -59,18 +58,29 @@ describe("復旧（1つの接続元から1時間に10回）", () => {
 });
 
 describe("写真の送信（1家庭で1時間に30枚）", () => {
-  it("1時間に30枚送っていたら 429。1時間より前の分は数えない", async () => {
+  it("31枚目は 429。出品に使った写真も数える。1時間より前の分は数えない", async () => {
     const fam = await newFamily();
-    const db = await admin();
-    await db.query(
-      `insert into app.image_uploads (household_id, object_key, content_type, byte_size, width, height, created_at)
-       select $1, gen_random_uuid()::text, 'image/jpeg', 3, 1, 1, now() - interval '10 minutes' from generate_series(1, $2)`,
-      [fam.householdId, IMAGES_PER_HOUR],
-    );
     const send = () => call("/v1/images", { method: "POST", token: fam.token, childId: fam.childId, body: jpeg({ width: 640, height: 480 }) });
-    const res = await send();
-    expect(res.status).toBe(429);
-    await db.query("update app.image_uploads set created_at = now() - interval '61 minutes' where household_id = $1", [fam.householdId]);
+    const db = await admin();
+    // 29枚は送ったことにする
+    await db.query(
+      "insert into app.rate_events (bucket, key_hash, occurred_at) select 'image', $1, now() - interval '10 minutes' from generate_series(1, $2)",
+      [fam.householdId, LIMITS.image.max - 1],
+    );
+    // 30枚目を送って出品に使う（送った写真の記録は消える）
+    const up = await send();
+    expect(up.status).toBe(201);
+    const { imageId } = (await up.json()) as { imageId: string };
+    const cat = await db.query<{ id: string }>("insert into app.categories (name) values ('のりもの') on conflict (name) do update set name = excluded.name returning id");
+    const listing = await call("/v1/listings", {
+      method: "POST",
+      token: fam.token,
+      childId: fam.childId,
+      body: { imageIds: [imageId], name: "ミニカー", categoryId: cat.rows[0].id, condition: "good", checklistConfirmed: true },
+    });
+    expect(listing.status).toBe(201);
+    expect((await send()).status).toBe(429);
+    await db.query("update app.rate_events set occurred_at = now() - interval '61 minutes' where bucket = 'image' and key_hash = $1", [fam.householdId]);
     expect((await send()).status).toBe(201);
   });
 });

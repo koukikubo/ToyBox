@@ -1,4 +1,5 @@
 import { ageBand, IMAGE_MAX_BYTES, isEligibleAge, LISTING_DESCRIPTION_MAX, LISTING_IMAGES_MAX, LISTING_NAME_MAX } from "@toy/shared";
+import { limitByHousehold } from "./rate-limit";
 import type { Context } from "hono";
 import { z } from "zod";
 import { readJson, type AppEnv, type Ctx } from "./context";
@@ -262,9 +263,6 @@ export async function getListing(c: Ctx) {
 // 写真を送る（11 §7、FR-020, 023）
 // ---------------------------------------------------------------
 
-/** 写真の送信の上限（11 §8） */
-export const IMAGES_PER_HOUR = 30;
-
 export async function uploadImage(c: Ctx) {
   const declared = Number(c.req.header("Content-Length") ?? "0");
   if (declared > IMAGE_MAX_BYTES) throw errors.invalid({ image: "1MB までの写真にしてください" });
@@ -280,13 +278,9 @@ export async function uploadImage(c: Ctx) {
   }
   if (info.width > 4096 || info.height > 4096) throw errors.invalid({ image: "写真が大きすぎます" });
 
-  const { db, session, now } = c.var;
-  // 1家庭で1時間に30枚まで（11 §8）。送った写真の記録で数える
-  const recent = await db.query<{ n: number }>(
-    "select count(*)::int as n from app.image_uploads where household_id = $1 and created_at > $2",
-    [session.householdId, new Date(now.getTime() - 60 * 60 * 1000)],
-  );
-  if (recent.rows[0].n >= IMAGES_PER_HOUR) throw errors.rateLimited();
+  const { db, session } = c.var;
+  // 1家庭で1時間に30枚まで（11 §8、D-062）。出品に使った写真も数えるよう、回数の記録で数える
+  await limitByHousehold(c, "image", session.householdId);
   const key = crypto.randomUUID();
   // 先に DB に記録する。R2 への保存に失敗したら記録を消す。
   // 記録だけが残っても、1日後の削除（定期実行）で片付く

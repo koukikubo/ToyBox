@@ -1,8 +1,9 @@
--- 回数の制限（11 §8、D-062）。ログインしていない操作（登録・復旧）を、接続元ごとに数える。
--- 接続元の IP アドレスはそのまま残さず、秘密の値で混ぜたハッシュだけを残す（NFR-PR）。1日たったら消す
+-- 回数の制限（11 §8、D-062）。1日たったら消す。
+-- 登録・復旧：接続元ごとに数える。IP アドレスはそのまま残さず、秘密の値で混ぜたハッシュだけを残す（NFR-PR）
+-- 写真の送信：家庭ごとに数える（送った写真の記録は出品に使うと消えるため、別に残す）
 create table app.rate_events (
   id          bigint generated always as identity primary key,
-  bucket      text not null check (bucket in ('signup', 'recovery')),
+  bucket      text not null check (bucket in ('signup', 'recovery', 'image')),
   key_hash    text not null check (char_length(key_hash) between 16 and 64),
   occurred_at timestamptz not null default now()
 );
