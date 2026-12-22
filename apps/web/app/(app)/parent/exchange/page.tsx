@@ -5,6 +5,8 @@ import {
   endReasonLabel,
   exchangeStatusLabel,
   MEETING_SAFETY_TIPS,
+  BLOCKED_PARENT_MESSAGE,
+  findBlocked,
   MESSAGE_MAX_LENGTH,
   REPORT_CATEGORY_LABEL,
   type ExchangeAction,
@@ -185,6 +187,9 @@ function ExchangePage({ me }: { me: Me }) {
 function Messages({ exchangeId, partner }: { exchangeId: string; partner: string }) {
   const [items, setItems] = useState<Message[] | null>(null);
   const [text, setText] = useState("");
+  // 使ってはいけない言葉と連絡先（SNS の ID・電話番号など）は送れない（D-058 ①）。API でももう一度確かめる
+  const blockedReason = findBlocked(text, { contact: true });
+  const problem = blockedReason ? BLOCKED_PARENT_MESSAGE[blockedReason] : null;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -229,7 +234,7 @@ function Messages({ exchangeId, partner }: { exchangeId: string; partner: string
         className="flex gap-2"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!text.trim()) return;
+          if (!text.trim() || problem) return;
           setBusy(true);
           setError(null);
           try {
@@ -251,8 +256,11 @@ function Messages({ exchangeId, partner }: { exchangeId: string; partner: string
           placeholder="メッセージ（文字のみ）"
           aria-label="メッセージ"
         />
-        <button className="toy-btn toy-btn-blue" disabled={busy}>送信</button>
+        <button className="toy-btn toy-btn-blue" disabled={busy || !!problem}>送信</button>
       </form>
+      {problem && (
+        <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {problem}</p>
+      )}
     </section>
   );
 }

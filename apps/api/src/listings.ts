@@ -1,4 +1,12 @@
-import { ageBand, IMAGE_MAX_BYTES, isEligibleAge, LISTING_DESCRIPTION_MAX, LISTING_IMAGES_MAX, LISTING_NAME_MAX } from "@toy/shared";
+import {
+  ageBand,
+  IMAGE_MAX_BYTES,
+  isEligibleAge,
+  LISTING_DESCRIPTION_MAX,
+  LISTING_IMAGES_MAX,
+  LISTING_NAME_MAX,
+  LISTING_NAME_READING_MAX,
+} from "@toy/shared";
 import { limitByHousehold } from "./rate-limit";
 import type { Context } from "hono";
 import { z } from "zod";
@@ -7,6 +15,7 @@ import { ApiError, errors } from "./errors";
 import { invalidatePendingWith } from "./exchange-db";
 import { inspectImage } from "./image-format";
 import { notify } from "./notify";
+import { nameReadingFor, rejectBlockedWords } from "./words";
 
 export { IMAGE_MAX_BYTES, LISTING_IMAGES_MAX };
 /** 一覧の件数（11 §3.4、D-041） */
@@ -125,6 +134,7 @@ export async function listProhibitedItems(c: Ctx) {
 type CardRow = {
   id: string;
   name: string;
+  name_reading: string;
   category_id: string;
   condition: string;
   cover_key: string | null;
@@ -136,6 +146,7 @@ function card(c: Ctx, r: CardRow) {
   return {
     id: r.id,
     name: r.name,
+    nameReading: r.name_reading,
     categoryId: r.category_id,
     condition: r.condition,
     coverImageUrl: imageUrl(c, r.cover_key),
@@ -178,7 +189,7 @@ export async function searchListings(c: Ctx) {
   }
   params.push(input.limit + 1);
   const { rows } = await c.var.db.query<CardRow>(
-    `select l.id, l.name, l.category_id, l.condition, l.created_at, l.created_at::text as cursor_at, ${COVER_KEY} as cover_key
+    `select l.id, l.name, l.name_reading, l.category_id, l.condition, l.created_at, l.created_at::text as cursor_at, ${COVER_KEY} as cover_key
        from app.listings l join app.households h on h.id = l.household_id
       where ${where.join(" and ")}
       order by l.created_at desc, l.id desc
@@ -200,6 +211,7 @@ export async function getListing(c: Ctx) {
     id: string;
     household_id: string;
     name: string;
+    name_reading: string;
     category_id: string;
     category_name: string;
     condition: string;
@@ -212,7 +224,7 @@ export async function getListing(c: Ctx) {
     avatar: string;
     birth_month: string | null;
   }>(
-    `select l.id, l.household_id, l.name, l.category_id, cat.name as category_name, l.condition, l.description,
+    `select l.id, l.household_id, l.name, l.name_reading, l.category_id, cat.name as category_name, l.condition, l.description,
             l.status, l.created_at, l.published_at,
             ch.id as child_id, ch.nickname, ch.avatar, to_char(ch.birth_month, 'YYYY-MM') as birth_month
        from app.listings l
@@ -240,6 +252,7 @@ export async function getListing(c: Ctx) {
   return c.json({
     id: l.id,
     name: l.name,
+    nameReading: l.name_reading,
     category: { id: l.category_id, name: l.category_name },
     condition: l.condition,
     description: l.description,
@@ -309,6 +322,8 @@ const createSchema = z.object({
     .max(LISTING_IMAGES_MAX, `写真は${LISTING_IMAGES_MAX}枚までです`)
     .refine((ids) => new Set(ids).size === ids.length, "同じ写真が入っています"),
   name: z.string().trim().min(1, "なまえを いれてください").max(LISTING_NAME_MAX, `なまえは ${LISTING_NAME_MAX}もじまでです`),
+  // 名前に漢字を使ったときのよみがな（D-058 ②）
+  nameReading: z.string().trim().max(LISTING_NAME_READING_MAX, `よみがなは ${LISTING_NAME_READING_MAX}もじまでです`).optional(),
   categoryId: z.uuid(),
   condition: z.enum(CONDITIONS),
   description: z.string().trim().max(LISTING_DESCRIPTION_MAX, `せつめいは ${LISTING_DESCRIPTION_MAX}もじまでです`).default(""),
@@ -331,6 +346,9 @@ export async function createListing(c: Ctx) {
   const birthMonth = child.rows[0]?.birth_month;
   if (!birthMonth || !isEligibleAge(birthMonth, now)) throw errors.childNotEligible();
   if (!(await categoryExists(c, input.categoryId))) throw errors.invalid({ categoryId: "カテゴリを選び直してください" });
+  // 使ってはいけない言葉と、よみがな（D-058）
+  const nameReading = nameReadingFor(input.name, input.nameReading, "child");
+  rejectBlockedWords({ name: input.name, nameReading, description: input.description }, "child");
 
   await db.query("begin");
   let listingId: string;
@@ -345,9 +363,9 @@ export async function createListing(c: Ctx) {
       throw errors.invalid({ imageIds: "写真を送り直してください" });
     }
     const listing = await db.query<{ id: string }>(
-      `insert into app.listings (household_id, child_profile_id, category_id, name, condition, description, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $7) returning id`,
-      [session.householdId, childId, input.categoryId, input.name, input.condition, input.description, now],
+      `insert into app.listings (household_id, child_profile_id, category_id, name, name_reading, condition, description, created_at, updated_at)
+       values ($1, $2, $3, $4, $8, $5, $6, $7, $7) returning id`,
+      [session.householdId, childId, input.categoryId, input.name, input.condition, input.description, now, nameReading],
     );
     listingId = listing.rows[0].id;
     const byId = new Map(uploads.rows.map((u) => [u.id, u]));
@@ -407,7 +425,7 @@ export async function listMyListings(c: Ctx) {
     after += ` and (l.created_at, l.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
   }
   const { rows } = await c.var.db.query<CardRow & { status: string; child_id: string; nickname: string }>(
-    `select l.id, l.name, l.category_id, l.condition, l.status, l.created_at, l.created_at::text as cursor_at,
+    `select l.id, l.name, l.name_reading, l.category_id, l.condition, l.status, l.created_at, l.created_at::text as cursor_at,
             ${COVER_KEY} as cover_key, ch.id as child_id, ch.nickname
        from app.listings l join app.child_profiles ch on ch.id = l.child_profile_id
       where l.household_id = $1${after}
@@ -488,12 +506,15 @@ export async function withdrawListing(c: Ctx) {
 const patchSchema = z
   .object({
     name: z.string().trim().min(1).max(LISTING_NAME_MAX),
+    // よみがなは名前と一緒に送る（名前に漢字があるかで決まるため。D-058 ②）
+    nameReading: z.string().trim().max(LISTING_NAME_READING_MAX),
     categoryId: z.uuid(),
     condition: z.enum(CONDITIONS),
     description: z.string().trim().max(LISTING_DESCRIPTION_MAX),
   })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, "直す項目を入れてください");
+  .refine((v) => Object.keys(v).length > 0, "直す項目を入れてください")
+  .refine((v) => v.nameReading === undefined || v.name !== undefined, { message: "よみがなは名前と一緒に送ってください", path: ["nameReading"] });
 
 /** 公開中の出品を直す（FR-025）。写真は直せない（申請し直す） */
 export async function updateListing(c: Ctx) {
@@ -502,13 +523,16 @@ export async function updateListing(c: Ctx) {
   if (input.categoryId && !(await categoryExists(c, input.categoryId))) {
     throw errors.invalid({ categoryId: "カテゴリを選び直してください" });
   }
+  // 使ってはいけない言葉と、よみがな（D-058）
+  const nameReading = input.name !== undefined ? nameReadingFor(input.name, input.nameReading, "parent") : undefined;
+  rejectBlockedWords({ name: input.name, nameReading, description: input.description }, "parent");
   const { db, session, now } = c.var;
   const r = await db.query(
     `update app.listings
-        set name = coalesce($3, name), category_id = coalesce($4, category_id),
+        set name = coalesce($3, name), name_reading = coalesce($8, name_reading), category_id = coalesce($4, category_id),
             condition = coalesce($5, condition), description = coalesce($6, description), updated_at = $7
       where id = $1 and household_id = $2 and status = 'published'`,
-    [id, session.householdId, input.name ?? null, input.categoryId ?? null, input.condition ?? null, input.description ?? null, now],
+    [id, session.householdId, input.name ?? null, input.categoryId ?? null, input.condition ?? null, input.description ?? null, now, nameReading ?? null],
   );
   if (r.rowCount !== 1) throw await whyNotChanged(c, id);
   return c.body(null, 204);
@@ -530,7 +554,7 @@ export async function listFavorites(c: Ctx) {
   }
   // いまは見られない出品（取り下げ、確保中など）は出さない。お気に入りの記録は残す
   const { rows } = await c.var.db.query<CardRow>(
-    `select l.id, l.name, l.category_id, l.condition, l.created_at, f.created_at::text as cursor_at, ${COVER_KEY} as cover_key
+    `select l.id, l.name, l.name_reading, l.category_id, l.condition, l.created_at, f.created_at::text as cursor_at, ${COVER_KEY} as cover_key
        from app.favorites f
        join app.listings l on l.id = f.listing_id
        join app.households h on h.id = l.household_id

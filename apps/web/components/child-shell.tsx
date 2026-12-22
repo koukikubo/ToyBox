@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { schoolGrade } from "@toy/shared";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PinScreen } from "@/components/parent-gate";
+import { GradeContext, ToyName } from "@/components/toy-name";
 import { Loading } from "@/components/ui";
 import { useMe } from "@/lib/account";
 import { api, childMode, type Child, type ChildExchange, type ListingCard, type Me, type Page } from "@/lib/api";
@@ -24,7 +26,9 @@ export function RequireChild({ children }: { children: (ctx: { me: Me; child: Ch
   if (!me || childId === undefined || me.mode === "parent") return <Loading />;
   const child = me.children.find((c) => c.id === childId);
   if (!child) return <PinScreen />;
-  return <>{children({ me, child })}</>;
+  // その子の学年で、まだ習っていない漢字によみがなを出す（D-058 ②）。生まれた月がなければ、すべてに出す
+  const grade = child.birthMonth ? schoolGrade(child.birthMonth, new Date()) : 0;
+  return <GradeContext.Provider value={grade}>{children({ me, child })}</GradeContext.Provider>;
 }
 
 const NAV = [
@@ -191,7 +195,7 @@ export function ToyGrid({ items }: { items: ListingCard[] }) {
         <li key={l.id}>
           <Link href={`/child/toy/?id=${l.id}`} className="toy-card block p-2.5 transition active:translate-y-1">
             <ToyPhoto id={l.id} url={l.coverImageUrl} />
-            <p className="mt-2 line-clamp-2 min-h-12 text-base font-extrabold leading-snug">{l.name}</p>
+            <p className="mt-2 line-clamp-2 min-h-12 text-base font-extrabold leading-snug"><ToyName name={l.name} reading={l.nameReading} /></p>
           </Link>
         </li>
       ))}

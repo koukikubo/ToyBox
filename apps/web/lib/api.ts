@@ -118,7 +118,7 @@ export type Region = { id: string; name: string };
 export type Invitation = { code: string; status: "active" | "used" | "expired"; expiresAt: string; usedAt: string | null; createdAt: string };
 
 export type Category = { id: string; name: string };
-export type ListingCard = { id: string; name: string; categoryId: string; condition: ToyCondition; coverImageUrl: string | null; createdAt: string };
+export type ListingCard = { id: string; name: string; nameReading?: string; categoryId: string; condition: ToyCondition; coverImageUrl: string | null; createdAt: string };
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
 /** 続きのページも順に読んで、全部をまとめて返す。条件で絞った一覧（数が限られるもの）にだけ使う */
@@ -137,6 +137,7 @@ export type MyListing = ListingCard & { status: ListingStatus; child: { id: stri
 export type ListingDetail = {
   id: string;
   name: string;
+  nameReading?: string;
   category: Category;
   condition: ToyCondition;
   description: string;
@@ -146,7 +147,7 @@ export type ListingDetail = {
   child: { id?: string; nickname: string; avatar: string; ageBand: string | null };
   isFavorite?: boolean;
 };
-export type ExchangeItem = { listingId: string; name: string; coverImageUrl: string | null };
+export type ExchangeItem = { listingId: string; name: string; nameReading?: string; coverImageUrl: string | null };
 /** 交換（子供の画面に見せる項目だけ。D-049） */
 export type ChildExchange = {
   id: string;

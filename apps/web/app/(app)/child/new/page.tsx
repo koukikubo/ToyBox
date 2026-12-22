@@ -1,13 +1,39 @@
 "use client";
 
-import { conditionLabel, LISTING_CHECKLIST, LISTING_DESCRIPTION_MAX, LISTING_IMAGES_MAX, LISTING_NAME_MAX, type ToyCondition } from "@toy/shared";
+import {
+  BLOCKED_CHILD_MESSAGE,
+  checkNameReading,
+  conditionLabel,
+  findBlocked,
+  hasKanji,
+  NAME_READING_CHILD_MESSAGE,
+  LISTING_CHECKLIST,
+  LISTING_DESCRIPTION_MAX,
+  LISTING_IMAGES_MAX,
+  LISTING_NAME_MAX,
+  LISTING_NAME_READING_MAX,
+  type ToyCondition,
+} from "@toy/shared";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ChildShell, ChildTitle, RequireChild, ToyPhoto } from "@/components/child-shell";
+import { ToyName } from "@/components/toy-name";
 import { ErrorText } from "@/components/ui";
 import { api, errorMessage, type Category, type Child } from "@/lib/api";
 import { CATEGORY_ICON, CONDITION_ICON } from "@/lib/icons";
 import { ImageError, prepareImage } from "@/lib/image";
+
+/** 使ってはいけない言葉の知らせ（D-058 ①）。書いている途中に出す。API でももう一度確かめる */
+function wordWarning(text: string): string | null {
+  const r = findBlocked(text);
+  return r && r !== "contact" ? BLOCKED_CHILD_MESSAGE[r] : null;
+}
+
+/** よみがなの知らせ（D-058 ②、D-063）。名前に漢字があるときだけ */
+function readingWarning(name: string, reading: string): string | null {
+  const r = checkNameReading(name, reading);
+  return "problem" in r ? NAME_READING_CHILD_MESSAGE[r.problem] : wordWarning(r.reading);
+}
 
 /** 1つの画面に1つの質問（12 §5.4） */
 const STEPS = ["しゃしん", "なまえ", "なかま", "ようす", "かくにん"] as const;
@@ -25,6 +51,7 @@ function NewListingPage({ child }: { child: Child }) {
   const [uploading, setUploading] = useState(false);
   const [photoChecked, setPhotoChecked] = useState(false);
   const [name, setName] = useState("");
+  const [nameReading, setNameReading] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [category, setCategory] = useState("");
   const [condition, setCondition] = useState<ToyCondition | "">("");
@@ -61,12 +88,31 @@ function NewListingPage({ child }: { child: Child }) {
     }
   };
 
-  const canNext = [photos.length > 0 && photoChecked, name.trim() !== "", category !== "", condition !== "", finalChecks.every(Boolean)][step];
+  const nameKanji = hasKanji(name);
+  const nameProblem = wordWarning(name) ?? readingWarning(name, nameReading);
+  const descriptionProblem = wordWarning(description);
+  const canNext = [
+    photos.length > 0 && photoChecked,
+    name.trim() !== "" && !nameProblem,
+    category !== "",
+    condition !== "" && !descriptionProblem,
+    finalChecks.every(Boolean),
+  ][step];
 
   const next = async () => {
     setError(null);
     if (!canNext) {
-      setError(step === 0 ? "しゃしんを とって、おうちのひとと たしかめてね" : step === 4 ? "おうちのひとと いっしょに、ぜんぶ たしかめてね" : "えらんでね");
+      setError(
+        step === 0
+          ? "しゃしんを とって、おうちのひとと たしかめてね"
+          : step === 1
+            ? (nameProblem ?? "なまえを いれてね")
+            : step === 3 && descriptionProblem
+              ? descriptionProblem
+              : step === 4
+                ? "おうちのひとと いっしょに、ぜんぶ たしかめてね"
+                : "えらんでね",
+      );
       return;
     }
     if (step < STEPS.length - 1) return setStep(step + 1);
@@ -77,6 +123,7 @@ function NewListingPage({ child }: { child: Child }) {
         body: {
           imageIds: photos.map((p) => p.imageId),
           name: name.trim(),
+          ...(nameKanji && { nameReading: nameReading.trim() }),
           categoryId: category,
           condition,
           description: description.trim(),
@@ -178,6 +225,22 @@ function NewListingPage({ child }: { child: Child }) {
             placeholder="れい：あかい くるま"
             autoFocus
           />
+          <p className="mt-2 text-sm font-bold text-ink-soft">ひらがなで かくと、ちいさい こも よめるよ</p>
+          {nameKanji && (
+            <label className="mt-4 block">
+              <span className="text-base font-bold">よみがな（ひらがなで）</span>
+              <input
+                className="toy-input mt-1 min-h-14 w-full text-lg"
+                value={nameReading}
+                maxLength={LISTING_NAME_READING_MAX}
+                onChange={(e) => setNameReading(e.target.value)}
+                placeholder="れい：しんかんせん"
+              />
+            </label>
+          )}
+          {name.trim() !== "" && nameProblem && (
+            <p className="mt-2 rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-base font-bold" role="status">⚠️ {nameProblem}</p>
+          )}
         </section>
       )}
 
@@ -210,6 +273,9 @@ function NewListingPage({ child }: { child: Child }) {
             <span className="text-base font-bold">きず・よごれ・たりない ぶひん（おうちのひとと かこう）</span>
             <textarea className="toy-input mt-1 w-full" rows={3} maxLength={LISTING_DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} />
           </label>
+          {descriptionProblem && (
+            <p className="mt-2 rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-base font-bold" role="status">⚠️ {descriptionProblem}</p>
+          )}
         </section>
       )}
 
@@ -219,7 +285,7 @@ function NewListingPage({ child }: { child: Child }) {
           <div className="toy-card mt-4 flex items-center gap-3 p-4">
             <ToyPhoto id="preview" url={photos[0]?.url ?? null} size="sm" />
             <div>
-              <p className="text-xl font-extrabold">{name}</p>
+              <p className="text-xl font-extrabold"><ToyName name={name} reading={nameKanji ? nameReading : ""} /></p>
               <p className="text-sm text-ink-soft">{categoryName}・{condition && conditionLabel[condition]}</p>
             </div>
           </div>

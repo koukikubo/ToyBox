@@ -9,6 +9,7 @@ import { ErrorText, Loading } from "@/components/ui";
 import { api, apiAll, ApiError, errorMessage, newIdempotencyKey, type Child, type ListingDetail, type MyListing } from "@/lib/api";
 import { avatarEmoji } from "@/lib/avatar";
 import { CONDITION_ICON } from "@/lib/icons";
+import { ToyName } from "@/components/toy-name";
 
 /** C-02 おもちゃ と C-03 こうかんの申し込み（FR-030, FR-040） */
 export default function Page() {
@@ -93,7 +94,7 @@ function Detail({ toy, child }: { toy: ListingDetail; child: Child }) {
             ))}
           </div>
         )}
-        <h1 className="mt-4 text-2xl font-extrabold">{toy.name}</h1>
+        <h1 className="mt-4 text-2xl font-extrabold"><ToyName name={toy.name} reading={toy.nameReading} /></h1>
         <p className="mt-2 flex items-center gap-2 text-lg font-bold">
           <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-sun-light text-2xl" aria-hidden>
             {avatarEmoji(toy.child.avatar)}
@@ -192,7 +193,7 @@ function ChooseMine({ toyId, child, onSent }: { toyId: string; child: Child; onS
                     <span className="absolute -right-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-leaf font-extrabold">✓</span>
                   )}
                   <ToyPhoto id={l.id} url={l.coverImageUrl} size="sm" />
-                  <span className="mt-1 line-clamp-2 block text-xs font-bold">{l.name}</span>
+                  <span className="mt-1 line-clamp-2 block text-xs font-bold"><ToyName name={l.name} reading={l.nameReading} /></span>
                 </button>
               </li>
             );

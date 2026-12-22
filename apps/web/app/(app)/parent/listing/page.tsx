@@ -1,6 +1,19 @@
 "use client";
 
-import { conditionLabel, LISTING_CHECKLIST, LISTING_DESCRIPTION_MAX, LISTING_NAME_MAX, listingStatusLabel, type ToyCondition } from "@toy/shared";
+import {
+  BLOCKED_PARENT_MESSAGE,
+  checkNameReading,
+  conditionLabel,
+  findBlocked,
+  hasKanji,
+  NAME_READING_PARENT_MESSAGE,
+  LISTING_CHECKLIST,
+  LISTING_DESCRIPTION_MAX,
+  LISTING_NAME_MAX,
+  LISTING_NAME_READING_MAX,
+  listingStatusLabel,
+  type ToyCondition,
+} from "@toy/shared";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -76,6 +89,7 @@ function ListingPage({ me }: { me: Me }) {
               ))}
             </div>
             <h2 className="text-xl font-extrabold">{l.name}</h2>
+            {l.nameReading && <p className="text-sm text-ink-soft">よみがな：{l.nameReading}</p>}
             <p className="text-sm font-bold text-ink-soft">
               {l.child.nickname}・{l.category.name}・{conditionLabel[l.condition]}
             </p>
@@ -128,11 +142,21 @@ function ListingPage({ me }: { me: Me }) {
 function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (saved: boolean) => void }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [name, setName] = useState(listing.name);
+  const [nameReading, setNameReading] = useState(listing.nameReading ?? "");
   const [categoryId, setCategoryId] = useState(listing.category.id);
   const [condition, setCondition] = useState<ToyCondition>(listing.condition);
   const [description, setDescription] = useState(listing.description);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 使ってはいけない言葉とよみがな（D-058）。API でももう一度確かめる
+  const blocked = (text: string) => {
+    const r = findBlocked(text);
+    return r ? BLOCKED_PARENT_MESSAGE[r] : null;
+  };
+  const nameKanji = hasKanji(name);
+  const reading = checkNameReading(name, nameReading);
+  const nameProblem = blocked(name) ?? ("problem" in reading ? NAME_READING_PARENT_MESSAGE[reading.problem] : blocked(reading.reading));
+  const descriptionProblem = blocked(description);
   useEffect(() => {
     api<{ items: Category[] }>("/v1/categories").then((r) => setCategories(r.items)).catch(() => undefined);
   }, []);
@@ -146,7 +170,7 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
         try {
           await api(`/v1/listings/${listing.id}`, {
             method: "PATCH",
-            body: { name: name.trim(), categoryId, condition, description: description.trim() },
+            body: { name: name.trim(), nameReading: "reading" in reading ? reading.reading : "", categoryId, condition, description: description.trim() },
           });
           onClose(true);
         } catch (err) {
@@ -160,6 +184,12 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
       <Field label="名前">
         <input className="toy-input w-full" value={name} maxLength={LISTING_NAME_MAX} required onChange={(e) => setName(e.target.value)} />
       </Field>
+      {nameKanji && (
+        <Field label="よみがな" hint="子供の学年に合わせて、名前の上に出します">
+          <input className="toy-input w-full" value={nameReading} maxLength={LISTING_NAME_READING_MAX} onChange={(e) => setNameReading(e.target.value)} />
+        </Field>
+      )}
+      {name.trim() !== "" && nameProblem && <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {nameProblem}</p>}
       <Field label="カテゴリ">
         <select className="toy-input w-full" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           {(categories.length ? categories : [listing.category]).map((c) => (
@@ -177,10 +207,11 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
       <Field label="説明" hint="傷・汚れ・足りない部品">
         <textarea className="toy-input w-full" rows={3} maxLength={LISTING_DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>
+      {descriptionProblem && <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {descriptionProblem}</p>}
       <ErrorText error={error} />
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className="toy-btn" onClick={() => onClose(false)}>やめる</button>
-        <button className="toy-btn toy-btn-blue" disabled={busy}>保存する</button>
+        <button className="toy-btn toy-btn-blue" disabled={busy || !!nameProblem || !!descriptionProblem}>保存する</button>
       </div>
     </form>
   );
