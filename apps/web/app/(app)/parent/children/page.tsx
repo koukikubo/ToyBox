@@ -1,6 +1,6 @@
 "use client";
 
-import { AVATARS, NICKNAME_MAX, type AvatarKey } from "@toy/shared";
+import { AVATARS, NICKNAME_MAX, type AvatarKey, isEligibleAge } from "@toy/shared";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { RequireParent } from "@/components/parent-gate";
@@ -49,8 +49,11 @@ function ChildrenPage({ me }: { me: Me }) {
 }
 
 const thisYear = new Date().getFullYear();
-const YEARS = Array.from({ length: 11 }, (_, i) => thisYear - 2 - i);
 const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+// 選べる年は、業務ルール（2歳から小学6年生まで。D-065）に合う月が1つでもある年。1〜3月は、13年前の生まれの6年生もいる
+const YEARS = Array.from({ length: 14 }, (_, i) => thisYear - 1 - i).filter((y) =>
+  MONTHS.some((m) => isEligibleAge(`${y}-${m}`, new Date())),
+);
 
 function ChildForm({ child, onClose }: { child?: Child; onClose: () => void }) {
   const { reload } = useAccount();
