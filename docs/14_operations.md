@@ -63,7 +63,12 @@ Supabase の公式の手順（`supabase db dump`）で、3つのファイルを�
 1. **鍵の組を作る**（開発者のパソコンで）
    - `age` を入れる（Mac：`brew install age`、Windows：`winget install FiloSottile.age`）
    - `age-keygen -o toy-backup-key.txt` を実行する。表示される `age1…` で始まる文字列が**公開鍵**
-   - `toy-backup-key.txt` の中身（`AGE-SECRET-KEY-…`）を**パスワード管理ソフトに保存し、ファイルは消す**。これをなくすと、バックアップを戻せない
+   - 秘密鍵（`toy-backup-key.txt`、中身は `AGE-SECRET-KEY-…`）は、**開発者の Mac で管理する**（2026-12-22 に決定）
+     - 置き場所は**リポジトリのフォルダの外**（例：`~/.config/toy-backup/key.txt`）。リポジトリに入れない（公開のため）
+     - Mac の FileVault（ディスクの暗号化）を有効にしておく
+     - Mac の故障に備えて、控えをもう1か所に置く（パスワードのアプリ、または紙に印刷して家で保管）
+     - Claude Code のクラウドの作業場所には置かない（作業の後に消え、設定欄は暗号化されないため）
+   - これをなくすと、バックアップを戻せない
 2. **R2 のバケットを作る**（Cloudflare の管理画面 → R2）
    - 名前は例えば `toy-backup`。公開のアクセス（r2.dev・独自ドメイン）は**有効にしない**
    - バケットの Settings → **Object lifecycle rules** で「作られてから **14日** たったら削除」のルールを足す
@@ -97,10 +102,10 @@ Supabase の公式の手順（`supabase db dump`）で、3つのファイルを�
 **ふつうの PostgreSQL には戻せない**。`schema.sql` には Supabase が用意する `auth`（ログインの情報）などの定義が入らず、`data.sql` には `auth` のデータが入るため、Supabase の用意がない DB では手順3が途中で止まり、全体が取り消される。
 
 1. R2 の管理画面から、戻したい日の `daily/….tar.gz.age` を落とす
-2. 復号して開く（パスワード管理ソフトの秘密鍵を `key.txt` に一時的に書き、終わったら消す）
+2. Mac で復号して開く（秘密鍵のファイルを指定する）
 
    ```bash
-   age -d -i key.txt backup.tar.gz.age | tar -xzf -
+   age -d -i ~/.config/toy-backup/key.txt backup.tar.gz.age | tar -xzf -
    ```
 
 3. 戻す先の接続文字列を `$DB_URL` に入れ、Supabase の公式の手順のとおり、1つのトランザクションで戻す（データを入れる間はトリガーを止める）
