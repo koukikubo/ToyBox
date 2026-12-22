@@ -1,3 +1,4 @@
+import { ACTIVE_STATUSES } from "@toy/shared";
 import { INVITATIONS_PER_HOUSEHOLD } from "@toy/shared";
 import { describe, expect, it } from "vitest";
 import { admin, call, enterParentMode, errorCode, fixtures, newFamily, type TestFamily } from "./support";
@@ -192,6 +193,33 @@ describe("退会（DELETE /v1/me、FR-004）", () => {
     expect((await asParent(b, "/v1/me", "DELETE")).status).toBe(204);
     const row = await (await admin()).query("select status from app.exchanges where id = $1", [id]);
     expect(row.rows[0].status).toBe("invalidated");
+  });
+
+  it("退会の処理と、ほかの家庭からの申請が同時に来ても、退会した家庭に進行中の交換は残らない", async () => {
+    const a = await newFamily();
+    const b = await newFamily();
+    const f = await fixtures();
+    const give = await f.listing(owner(a));
+    const get = await f.listing(owner(b));
+    const key = await enterParentMode(b); // 鍵は先に取る
+    const [withdrawRes, requestRes] = await Promise.all([
+      call("/v1/me", { method: "DELETE", token: b.token, parentKey: key }),
+      call("/v1/exchanges", {
+        method: "POST",
+        token: a.token,
+        childId: a.childId,
+        headers: { "Idempotency-Key": crypto.randomUUID() },
+        body: { giveListingIds: [give], getListingIds: [get] },
+      }),
+    ]);
+    // 申請はまだ b に見えていないので、どちらが先でも退会はできる。申請は先なら受け付け（あとで無効）、後なら断る
+    expect(withdrawRes.status).toBe(204);
+    expect([201, 400]).toContain(requestRes.status);
+    const active = await (await admin()).query(
+      "select 1 from app.exchanges where partner_household_id = $1 and status = any($2::text[])",
+      [b.householdId, ACTIVE_STATUSES],
+    );
+    expect(active.rowCount).toBe(0);
   });
 });
 

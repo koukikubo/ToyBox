@@ -69,6 +69,9 @@ export const INVITATIONS_PER_HOUSEHOLD = 3;
 /** 招待コードの有効期限 */
 export const INVITATION_VALID_DAYS = 14;
 
+/** 保護者モードは、最後の操作から30分で切れる（11 §2.4）。サーバーが判断し、画面も同じ時間で閉じる */
+export const PARENT_MODE_MINUTES = 30;
+
 /**
  * 他の家庭に見せる年齢帯（NFR-PR-07、D-048）。生年月そのものは見せない。
  * 2歳未満・12歳以上・生年月がない（退会後に消したなど）ときは null

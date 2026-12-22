@@ -1,6 +1,7 @@
 "use client";
 
 import type { CatchphraseKey, EndReason, ExchangeStatus, ListingStatus, ThanksPhrase, ThanksStamp, ToyCondition } from "@toy/shared";
+import { PARENT_MODE_MINUTES } from "@toy/shared";
 import { config } from "./config";
 import { supabase } from "./supabase";
 
@@ -21,6 +22,8 @@ export class ApiError extends Error {
  * 子供モードで使う子供の ID は、端末に残す（次に開いたときも同じ子供の画面にする）
  */
 const PARENT_KEY = "toy.parentKey";
+/** 保護者モードで最後に API を使った時刻（画面の側でも30分で閉じるため） */
+const PARENT_SEEN = "toy.parentSeen";
 const CHILD_ID = "toy.childId";
 
 function store(kind: "session" | "local") {
@@ -36,8 +39,21 @@ export const PARENT_MODE_EXPIRED = "toy:parent-mode-expired";
 
 export const parentKey = {
   get: () => store("session")?.getItem(PARENT_KEY) ?? null,
-  set: (v: string) => store("session")?.setItem(PARENT_KEY, v),
-  clear: () => store("session")?.removeItem(PARENT_KEY),
+  set: (v: string) => {
+    store("session")?.setItem(PARENT_KEY, v);
+    parentKey.touch();
+  },
+  clear: () => {
+    store("session")?.removeItem(PARENT_KEY);
+    store("session")?.removeItem(PARENT_SEEN);
+  },
+  /** 保護者モードで API を使った（サーバーの期限も延びる） */
+  touch: () => store("session")?.setItem(PARENT_SEEN, String(Date.now())),
+  /** 最後に使ってから、サーバーの期限（30分）を過ぎたか */
+  idleTooLong: () => {
+    const seen = Number(store("session")?.getItem(PARENT_SEEN) ?? 0);
+    return Date.now() - seen >= PARENT_MODE_MINUTES * 60 * 1000;
+  },
 };
 
 export const childMode = {
@@ -82,6 +98,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   } catch {
     throw new ApiError(0, "network", "つながりませんでした。電波のよいところで、もう一度ためしてください");
   }
+  if (res.ok && headers.has("X-Parent-Mode")) parentKey.touch();
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => null)) as { error?: { code: string; message: string; fields?: Record<string, string> } } | null;
   if (!res.ok) {
