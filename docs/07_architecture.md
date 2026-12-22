@@ -129,7 +129,7 @@ Cloudflare は新しいプロジェクトに Pages ではなく Workers を勧�
 
 ### ADR-10：独自ドメインは持たず、Cloudflare の無料のアドレスを使う（D-051 で変更）
 
-画面は `○○.pages.dev`、API は `○○.workers.dev`。写真は API から配る（`GET /images/:key`。R2 の `r2.dev` の公開の URL は本番向きではないため）。パスキーはアドレスに結びつくため、**後で独自ドメインに移ると、パスキーの登録し直しが必要**になる。
+画面は `○○.pages.dev`、API は `○○.workers.dev`。**（D-061）画面も Workers の静的アセット（ADR-02）で配るため、画面も `toy-web.<アカウント>.workers.dev`**。写真は API から配る（`GET /images/:key`。R2 の `r2.dev` の公開の URL は本番向きではないため）。パスキーはアドレスに結びつくため、**後で独自ドメインに移ると、パスキーの登録し直しが必要**になる。
 
 （v0.1 の案）`app.<domain>`、`api.<domain>`、`img.<domain>`。Workers の独自ドメインには、Cloudflare のネームサーバーが必要 [S-06]。
 
@@ -205,7 +205,7 @@ packages/
 |---|---|---|
 | 開発 | 各自の PC。PostgreSQL は Docker で動かす | 0円 |
 | 本番 | §1 の構成 | §5 |
-| 検証 | Supabase の2つ目の無料プロジェクト（無料プランは2つまで有効にできる [S-19]）と、Workers の別の環境 | 0円 |
+| 検証 | Supabase の2つ目の無料プロジェクト（無料プランは2つまで有効にできる [S-19]）と、Workers の別の環境（`--env staging`。手順は [15_deploy.md](./15_deploy.md)。D-061 で、本番より先に作る） | 0円 |
 
 ---
 
