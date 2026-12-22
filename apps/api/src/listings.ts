@@ -562,7 +562,11 @@ export async function updateListing(c: Ctx) {
   const { db, session, now } = c.var;
   // ひとことか状態を変えるときは、直した後の組み合わせを確かめる（D-059）。
   // 同時に直されても組み合わせが崩れないよう、今の値が読んだときのままのときだけ更新する
-  let phrase: { key: CatchphraseKey | null; until: string | null; was: { condition: string; catchphrase: string | null } } | null = null;
+  let phrase: {
+    key: CatchphraseKey | null;
+    until: string | null;
+    was: { condition: string; catchphrase: string | null; availableUntil: string | null };
+  } | null = null;
   if (input.catchphrase !== undefined || input.condition !== undefined || input.availableUntil !== undefined) {
     const cur = await db.query<{ condition: ToyCondition; catchphrase: CatchphraseKey | null; available_until: string | null }>(
       "select condition, catchphrase, to_char(available_until, 'YYYY-MM-DD') as available_until from app.listings where id = $1 and household_id = $2",
@@ -575,7 +579,7 @@ export async function updateListing(c: Ctx) {
     // 期限の日を変えていなければ、選んだときの範囲で確かめ直さない（日がたつと範囲から外れるため）
     const keepDate = key === "until" && row.catchphrase === "until" && until === row.available_until;
     const checked = availableUntilFor(key, input.condition ?? row.condition, until, now, "parent", { dateUnchanged: keepDate });
-    phrase = { key, until: checked, was: { condition: row.condition, catchphrase: row.catchphrase } };
+    phrase = { key, until: checked, was: { condition: row.condition, catchphrase: row.catchphrase, availableUntil: row.available_until } };
   }
   const r = await db.query(
     `update app.listings
@@ -584,7 +588,8 @@ export async function updateListing(c: Ctx) {
             catchphrase = case when $9::boolean then $10::text else catchphrase end,
             available_until = case when $9::boolean then $11::date else available_until end
       where id = $1 and household_id = $2 and status = 'published'
-        and (not $9::boolean or (condition = $12 and catchphrase is not distinct from $13))`,
+        and (not $9::boolean or (condition = $12 and catchphrase is not distinct from $13
+                                 and available_until is not distinct from $14::date))`,
     [
       id,
       session.householdId,
@@ -599,6 +604,7 @@ export async function updateListing(c: Ctx) {
       phrase?.until ?? null,
       phrase?.was.condition ?? null,
       phrase?.was.catchphrase ?? null,
+      phrase?.was.availableUntil ?? null,
     ],
   );
   if (r.rowCount !== 1) throw await whyNotChanged(c, id);
