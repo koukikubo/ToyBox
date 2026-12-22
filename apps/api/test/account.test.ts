@@ -195,6 +195,32 @@ describe("退会（DELETE /v1/me、FR-004）", () => {
     expect(row.rows[0].status).toBe("invalidated");
   });
 
+  it("子供を消す処理と、その子のおもちゃへの申請が同時に来ても、消した子供に進行中の交換は残らない", async () => {
+    const a = await newFamily();
+    const b = await newFamily();
+    const f = await fixtures();
+    const give = await f.listing(owner(a));
+    const get = await f.listing(owner(b));
+    const key = await enterParentMode(b);
+    const [deleteRes, requestRes] = await Promise.all([
+      call(`/v1/children/${b.childId}`, { method: "DELETE", token: b.token, parentKey: key }),
+      call("/v1/exchanges", {
+        method: "POST",
+        token: a.token,
+        childId: a.childId,
+        headers: { "Idempotency-Key": crypto.randomUUID() },
+        body: { giveListingIds: [give], getListingIds: [get] },
+      }),
+    ]);
+    expect(deleteRes.status).toBe(204);
+    expect([201, 400]).toContain(requestRes.status);
+    const active = await (await admin()).query("select 1 from app.exchanges where partner_child_id = $1 and status = any($2::text[])", [
+      b.childId,
+      ACTIVE_STATUSES,
+    ]);
+    expect(active.rowCount).toBe(0);
+  });
+
   it("退会の処理と、ほかの家庭からの申請が同時に来ても、退会した家庭に進行中の交換は残らない", async () => {
     const a = await newFamily();
     const b = await newFamily();
