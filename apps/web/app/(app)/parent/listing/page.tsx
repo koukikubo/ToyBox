@@ -256,7 +256,12 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
       </Field>
       {catchphrase === "until" && (
         <Field label="期限の日" hint="この日がすぎたら、自動で取り下げます">
-          <input type="date" className="toy-input w-full" min={untilRange.min} max={untilRange.max} value={availableUntil} onChange={(e) => setAvailableUntil(e.target.value)} />
+          <input
+            type="date"
+            className="toy-input w-full"
+            // 今の期限の日をそのままにするときは、その日も選べるようにする（範囲より前になっていても。API と同じ）
+            min={listing.catchphrase === "until" && listing.availableUntil && listing.availableUntil < untilRange.min ? listing.availableUntil : untilRange.min}
+            max={untilRange.max} value={availableUntil} onChange={(e) => setAvailableUntil(e.target.value)} />
         </Field>
       )}
       {phraseProblem && <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {phraseProblem}</p>}
