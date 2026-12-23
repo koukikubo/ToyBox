@@ -10,3 +10,5 @@ worker-configuration.d.ts
 
 # Supabase の CLI が作る一時ファイル
 supabase/.temp/
+test-results/
+playwright-report/

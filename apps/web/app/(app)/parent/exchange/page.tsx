@@ -74,6 +74,11 @@ function ExchangePage({ me }: { me: Me }) {
       setCallingOff(false);
     } catch (e) {
       setError(errorMessage(e));
+      // 別のスマホや相手が先に進めていたら、今の状態を読み直して見せる（docs/16_edge-cases.md A3）
+      if (e instanceof ApiError && e.status === 409) {
+        setCallingOff(false);
+        await load();
+      }
     } finally {
       setBusy(false);
     }

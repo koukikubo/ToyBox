@@ -9,7 +9,7 @@ import { RequireParent } from "@/components/parent-gate";
 import { ExchangeCard, isDeadlineSoon, needsMe, useExchangeAction } from "@/components/parent-exchange";
 import { EmptyNote, ErrorText, Loading, ParentPage } from "@/components/ui";
 import { useAccount } from "@/lib/account";
-import { api, apiAll, errorMessage, type Me, type MyListing, type ParentExchange } from "@/lib/api";
+import { api, apiAll, ApiError, errorMessage, type Me, type MyListing, type ParentExchange } from "@/lib/api";
 import { avatarEmoji } from "@/lib/avatar";
 
 /** P-01 保護者のホーム（12 §3.2）。やること・進行中の交換・子供モード・出品 */
@@ -73,6 +73,8 @@ function Home({ me }: { me: Me }) {
       await load();
     } catch (e) {
       setError(errorMessage(e));
+      // 別のスマホや相手が先に進めていたら、今の状態を読み直して見せる（docs/16_edge-cases.md A3）
+      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) await load();
     } finally {
       setBusy(false);
     }

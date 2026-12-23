@@ -54,3 +54,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:db
+
+  e2e:
+    name: 画面（Playwright、まねた API）
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # 画面のテストに使うブラウザ（Chromium だけ）
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npm run test:e2e
