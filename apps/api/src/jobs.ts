@@ -5,6 +5,7 @@ import { invalidatePendingWith, lockListingsOf, releaseExchange } from "./exchan
 import { notify } from "./notify";
 import { endExpiredDeadlines } from "./appeal";
 import { endExpiredHidden, liftExpiredRestrictions } from "./moderation";
+import { deleteImages } from "./image-store";
 import { deleteAuthUser } from "./supabase-admin";
 
 /**
@@ -29,7 +30,7 @@ const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);
 export type JobDeps = {
   /** Supabase Auth の利用者を消す */
   deleteAuthUser: (id: string) => Promise<"deleted" | "not_found" | "error">;
-  images: R2Bucket;
+  images: KVNamespace;
 };
 
 async function inTransaction<T>(db: pg.ClientBase, fn: () => Promise<T>): Promise<T> {
@@ -251,8 +252,8 @@ async function deleteUnusedImages(db: pg.ClientBase, deps: JobDeps, now: Date) {
     [ago(now, DAY_MS), JOB_BATCH * 5],
   );
   if (rows.length === 0) return 0;
-  // 先に R2 から消す。R2 で失敗したら記録を残し、次の日にもう一度試す
-  await deps.images.delete(rows.map((r) => r.object_key));
+  // 先に置き場（KV）から消す。1つでも失敗したら記録を残し、次の日にもう一度試す
+  await deleteImages(deps.images, rows.map((r) => r.object_key));
   return deleteCount(db, "delete from app.image_uploads where id = any($1::uuid[])", [rows.map((r) => r.id)]);
 }
 
@@ -311,7 +312,7 @@ async function anonymizeWithdrawn(db: pg.ClientBase, deps: JobDeps, now: Date) {
     });
     // 写真は DB を確定してから消す。失敗しても、記録はもう消えているので、ログに残す
     try {
-      if (keys.length > 0) await deps.images.delete(keys);
+      if (keys.length > 0) await deleteImages(deps.images, keys);
     } catch (e) {
       console.error("job_anonymize_image_delete_failed", e instanceof Error ? e.name : typeof e);
     }

@@ -17,6 +17,7 @@ import { readJson, type AppEnv, type Ctx } from "./context";
 import { ApiError, errors } from "./errors";
 import { invalidatePendingWith } from "./exchange-db";
 import { inspectImage } from "./image-format";
+import { getImage, putImage } from "./image-store";
 import { notify } from "./notify";
 import { availableUntilFor } from "./appeal";
 import { nameReadingFor, rejectBlockedWords } from "./words";
@@ -311,7 +312,7 @@ export async function uploadImage(c: Ctx) {
   // 1家庭で1時間に30枚まで（11 §8、D-062）。出品に使った写真も数えるよう、回数の記録で数える
   await limitByHousehold(c, "image", session.householdId);
   const key = crypto.randomUUID();
-  // 先に DB に記録する。R2 への保存に失敗したら記録を消す。
+  // 先に DB に記録する。置き場（KV）への保存に失敗したら記録を消す。
   // 記録だけが残っても、1日後の削除（定期実行）で片付く
   const { rows } = await db.query<{ id: string }>(
     `insert into app.image_uploads (household_id, object_key, content_type, byte_size, width, height)
@@ -319,7 +320,7 @@ export async function uploadImage(c: Ctx) {
     [session.householdId, key, info.contentType, bytes.length, info.width, info.height],
   );
   try {
-    await c.env.IMAGES.put(key, bytes, { httpMetadata: { contentType: info.contentType } });
+    await putImage(c.env.IMAGES, key, bytes, info.contentType);
   } catch {
     await db.query("delete from app.image_uploads where id = $1", [rows[0].id]);
     throw errors.unavailable();
@@ -677,21 +678,27 @@ export async function removeFavorite(c: Ctx) {
 }
 
 /**
- * 写真を配る（D-051）。R2 の公開の URL（r2.dev）は本番向きではないため、API から返す。
+ * 写真を配る（D-051、D-067）。置き場（KV）には公開の URL がないため、API から返す。
  * キーは推測できない UUID。一度保存した写真は変わらないので、長く保存してもらう。
  * DB にはつながない（1回の処理を軽くする）。
  */
 export async function serveImage(c: Context<AppEnv>) {
   const key = c.req.param("key") ?? "";
   if (!UUID.test(key)) throw errors.notFound();
-  const obj = await c.env.IMAGES.get(key, { onlyIf: c.req.raw.headers });
-  if (!obj) throw errors.notFound();
-  const headers = new Headers();
-  obj.writeHttpMetadata(headers);
-  headers.set("ETag", obj.httpEtag);
-  headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  headers.set("X-Content-Type-Options", "nosniff");
-  // 条件つきの要求で、変わっていないとき
-  if (!("body" in obj)) return new Response(null, { status: 304, headers });
-  return new Response(obj.body, { headers });
+  const image = await getImage(c.env.IMAGES, key);
+  if (!image) throw errors.notFound();
+  // 同じキーの中身は変わらないので、キーをそのまま ETag にする
+  const etag = `"${key}"`;
+  const headers = new Headers({
+    "Content-Type": image.contentType,
+    ETag: etag,
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+  });
+  // 条件つきの要求で、変わっていないとき（途中で W/ が付くことがあるので、含むかどうかで比べる）
+  if (c.req.header("If-None-Match")?.includes(etag)) {
+    await image.body.cancel();
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(image.body, { headers });
 }

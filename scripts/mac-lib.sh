@@ -11,6 +11,18 @@ supabase_cli() {
 # Mac のキーチェーンに置く名前（DB の接続文字列。パスワードを含むので、ファイルには書かない）
 KEYCHAIN_SERVICE="toybox-staging-db-url"
 
+# 写真の置き場（Workers KV）の名前（D-067）
+IMAGES_KV_TITLE="toy-images-staging"
+# その ID を出す（なければ空）。一覧は JSON で返る
+images_kv_id() {
+  local list
+  list="$(cd "${TMPDIR:-/tmp}" && WRANGLER_HIDE_BANNER=true "$WRANGLER" kv namespace list)" || return 1
+  printf '%s' "$list" | TITLE="$IMAGES_KV_TITLE" node -e '
+    const t = require("fs").readFileSync(0, "utf8");
+    const all = JSON.parse(t.slice(t.indexOf("[")));
+    console.log(all.find((n) => n.title === process.env.TITLE)?.id ?? "");'
+}
+
 say() { printf '\n\033[1;34m▶ %s\033[0m\n' "$*" >&2; }
 ok() { printf '\033[1;32m✔ %s\033[0m\n' "$*" >&2; }
 warn() { printf '\033[1;33m⚠ %s\033[0m\n' "$*" >&2; }

@@ -30,7 +30,7 @@
  │ api.<domain>  API（Workers、TypeScript）（ADR-03）              │
  │               ├─ Cron Triggers：期限切れ、メッセージ削除（ADR-05）│
  │               └─ Hyperdrive 経由で PostgreSQL に接続（ADR-04）  │
- │ img.<domain>  画像（R2）（ADR-06）                              │
+ │ img.<domain>  画像（Workers KV。API から配る）（ADR-06、D-067）│
  └────────────────────────────────────────────────────────────────┘
                     │
                     ▼
@@ -91,11 +91,11 @@ Cloudflare は新しいプロジェクトに Pages ではなく Workers を勧�
 | 要確認 | 無料プランでの Cron Triggers の数や実行の制限は、実装の前に公式ドキュメントで確認する |
 | 注意 | 1回の実行で処理しきれない件数にならないよう、少しずつ処理する作りにする（10ms の CPU 制限） |
 
-### ADR-06：画像は Cloudflare R2 に保存し、加工はスマホ側で行う
+### ADR-06：画像は Cloudflare Workers KV に保存し、加工はスマホ側で行う（D-067 で R2 から変更）
 
 | 項目 | 内容 |
 |---|---|
-| 保存 | R2。転送量（エグレス）が無料。毎月 10GB までの保存は無料枠 [S-07] |
+| 保存 | Workers KV。カードの登録なしで使える。無料枠は保存 1GB、1日に読み取り10万回・書き込み1,000回・削除1,000回（https://developers.cloudflare.com/kv/platform/limits/ ）。（変更前：R2。10GB まで無料だが、カードの登録を求められることがある [S-07]） |
 | 加工 | Workers では重い処理ができないため、**スマホ側で縮小・再変換してから送る**。再変換により、位置情報などのメタデータも取り除かれる想定。サーバー側では、ファイルの種類とサイズを確かめる |
 | 要確認 | スマホ側の再変換で、位置情報が確実に取り除かれるかを、実装時に iPhone と Android の実機で確かめる（FR-023） |
 | 公開の制御 | 非公開になった出品（D-019）の画像に外部からアクセスできないようにする。方式は工程10で決める |
@@ -129,7 +129,7 @@ Cloudflare は新しいプロジェクトに Pages ではなく Workers を勧�
 
 ### ADR-10：独自ドメインは持たず、Cloudflare の無料のアドレスを使う（D-051 で変更）
 
-画面は `○○.pages.dev`、API は `○○.workers.dev`。**（D-061）画面も Workers の静的アセット（ADR-02）で配るため、画面も `toy-web.<アカウント>.workers.dev`**。写真は API から配る（`GET /images/:key`。R2 の `r2.dev` の公開の URL は本番向きではないため）。パスキーはアドレスに結びつくため、**後で独自ドメインに移ると、パスキーの登録し直しが必要**になる。
+画面は `○○.pages.dev`、API は `○○.workers.dev`。**（D-061）画面も Workers の静的アセット（ADR-02）で配るため、画面も `toy-web.<アカウント>.workers.dev`**。写真は API から配る（`GET /images/:key`。置き場の Workers KV には公開の URL がないため。D-067）。パスキーはアドレスに結びつくため、**後で独自ドメインに移ると、パスキーの登録し直しが必要**になる。
 
 （v0.1 の案）`app.<domain>`、`api.<domain>`、`img.<domain>`。Workers の独自ドメインには、Cloudflare のネームサーバーが必要 [S-06]。
 
@@ -213,7 +213,7 @@ packages/
 
 | 項目 | 費用 |
 |---|---|
-| Cloudflare Workers（静的アセット・API）、Hyperdrive、R2 | 無料枠の範囲で0円 [S-07][S-08][S-09][S-21] |
+| Cloudflare Workers（静的アセット・API）、Hyperdrive、Workers KV（写真。D-067） | 無料枠の範囲で0円 [S-07][S-08][S-09][S-21] |
 | Supabase | 無料プランで0円 [S-19] |
 | GitHub Actions | バックアップとデプロイ。無料枠の範囲で使う |
 | メール送信 | 使わない（D-051） |

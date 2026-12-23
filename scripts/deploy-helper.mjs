@@ -35,6 +35,7 @@ const PATTERNS = {
   ref: [/^[a-z0-9]{15,40}$/, "プロジェクトの ID（https://○○○.supabase.co の ○○○ の部分）を入れてください"],
   publishable: [/^sb_publishable_[A-Za-z0-9_-]{10,}$/, "sb_publishable_ で始まる鍵を入れてください"],
   secret: [/^sb_secret_[A-Za-z0-9_-]{10,}$/, "sb_secret_ で始まる鍵を入れてください"],
+  kv: [/^[0-9a-f]{32}$/, "32文字の ID（0〜9 と a〜f）ではありません"],
   hyperdrive: [/^[0-9a-f]{32}$/, "32文字の ID（0〜9 と a〜f）ではありません"],
   team: [/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, "チーム名（○○○.cloudflareaccess.com の ○○○）を入れてください"],
   aud: [/^[A-Za-z0-9]{20,128}$/, "AUD タグ（英数字の長い文字列）を入れてください"],
@@ -46,12 +47,13 @@ const NAMES = {
   ACCOUNT_SUBDOMAIN: "subdomain",
   STAGING_PROJECT_REF: "ref",
   STAGING_PUBLISHABLE_KEY: "publishable",
+  STAGING_IMAGES_KV_ID: "kv",
   STAGING_HYPERDRIVE_ID: "hyperdrive",
   TEAM_NAME: "team",
   STAGING_ACCESS_AUD: "aud",
 };
 /** はじめての準備で決まるもの（管理画面の守りは、あとからでよい） */
-const REQUIRED = ["ACCOUNT_SUBDOMAIN", "STAGING_PROJECT_REF", "STAGING_PUBLISHABLE_KEY", "STAGING_HYPERDRIVE_ID"];
+const REQUIRED = ["ACCOUNT_SUBDOMAIN", "STAGING_PROJECT_REF", "STAGING_PUBLISHABLE_KEY", "STAGING_IMAGES_KV_ID", "STAGING_HYPERDRIVE_ID"];
 /** 管理画面の守りが未設定の間に入れておく値。本物の Access のトークンは、これでは通らないので、だれも入れない */
 const LOCKED = { TEAM_NAME: "not-configured", STAGING_ACCESS_AUD: "notconfigurednotconfigured" };
 
