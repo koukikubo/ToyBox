@@ -93,8 +93,11 @@ export async function deleteChild(c: Ctx) {
   const id = idParam(c);
   const { db, session, now } = c.var;
   await inTransaction(db, async () => {
-    // ロックの順番：子供 → 出品 → 交換（申請の処理と同じ。10 §5.3）
-    const child = await db.query("select 1 from app.child_profiles where id = $1 and household_id = $2 and status = 'active' for update", [
+    // ロックの順番：子供 → 出品 → 交換（申請の処理と同じ。10 §5.3）。
+    // 子供の行は「for no key update」にする。ほかの家庭の申請は、交換を作るときに相手の子供の行を
+    // 外部キーの確かめ（for key share）でロックする。for update だとこれとぶつかり、出品のロックと待ち合って
+    // デッドロックになる（for no key update は for key share とぶつからない）
+    const child = await db.query("select 1 from app.child_profiles where id = $1 and household_id = $2 and status = 'active' for no key update", [
       id,
       session.householdId,
     ]);
@@ -194,9 +197,12 @@ export async function createInvitation(c: Ctx) {
 export async function withdraw(c: Ctx) {
   const { db, session, now } = c.var;
   await inTransaction(db, async () => {
-    // ロックの順番：家庭 → 子供 → 出品 → 交換。新しい申請（子供の行をロックする）と同時に動いても、どちらかが先に終わる
-    await db.query("select 1 from app.households where id = $1 for update", [session.householdId]);
-    await db.query("select 1 from app.child_profiles where household_id = $1 order by id for update", [session.householdId]);
+    // ロックの順番：家庭 → 子供 → 出品 → 交換。新しい申請（子供の行をロックする）と同時に動いても、どちらかが先に終わる。
+    // 家庭と子供の行は「for no key update」にする。ほかの家庭の申請は、交換を作るときに相手の家庭と子供の行を
+    // 外部キーの確かめ（for key share）でロックする。for update だとこれとぶつかり、出品のロックと待ち合って
+    // デッドロックになる（for no key update は for key share とぶつからない。自分の家庭の申請の for update とはぶつかる）
+    await db.query("select 1 from app.households where id = $1 for no key update", [session.householdId]);
+    await db.query("select 1 from app.child_profiles where household_id = $1 order by id for no key update", [session.householdId]);
     const listings = await lockOpenListings(db, "l.household_id = $1", [session.householdId]);
     const active = await db.query(
       `select 1 from app.exchanges e

@@ -46,6 +46,9 @@ export const VISIBLE_TO_OTHERS = `
   and h.status = 'active'
   and h.exchange_restricted_at is null`;
 
+/** 送った写真を出品に使える時間（23時間）。使われなかった写真は定期実行が24時間で消す */
+export const IMAGE_USABLE_MS = 23 * 60 * 60 * 1000;
+
 export const COVER_KEY = `(select i.object_key from app.listing_images i where i.listing_id = l.id order by i.position limit 1)`;
 
 export function imageUrl(c: Ctx, key: string | null) {
@@ -370,14 +373,16 @@ export async function createListing(c: Ctx) {
   await db.query("begin");
   let listingId: string;
   try {
-    // 自分の家庭が送った、まだ使っていない写真だけを使える。行をロックし、同じ写真の2回の申請を防ぐ
+    // 自分の家庭が送った、まだ使っていない写真だけを使える。行をロックし、同じ写真の2回の申請を防ぐ。
+    // 使っていない写真は1日で消す（定期実行。先に写真の置き場から消してから記録を消す）。消すのと重なって
+    // 写真の中身がない出品ができないよう、送ってから23時間までの写真だけを使う（1時間のゆとり）
     const uploads = await db.query<{ id: string; object_key: string; width: number; height: number }>(
       `select id, object_key, width, height from app.image_uploads
-        where id = any($1::uuid[]) and household_id = $2 for update`,
-      [input.imageIds, session.householdId],
+        where id = any($1::uuid[]) and household_id = $2 and created_at > $3 for update`,
+      [input.imageIds, session.householdId, new Date(now.getTime() - IMAGE_USABLE_MS)],
     );
     if (uploads.rowCount !== input.imageIds.length) {
-      throw errors.invalid({ imageIds: "写真を送り直してください" });
+      throw errors.invalid({ imageIds: "しゃしんを もういちど えらんでね" });
     }
     const listing = await db.query<{ id: string }>(
       `insert into app.listings (household_id, child_profile_id, category_id, name, name_reading, condition, description,

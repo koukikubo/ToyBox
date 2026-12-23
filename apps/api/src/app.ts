@@ -1,3 +1,4 @@
+import { PARENT_MODE_MINUTES } from "@toy/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import pg from "pg";
@@ -34,7 +35,6 @@ import {
 export type { RouteSpec, Who } from "./context";
 
 /** 保護者モードの鍵の期限：最後の操作から30分（D-043） */
-export const PARENT_MODE_MINUTES = 30;
 /** PIN を続けて間違えてよい回数。これに達したらパスキーでのログインが必要（D-043、D-051） */
 export const PIN_MAX_FAILURES = 5;
 /** パスキーでログインした直後とみなす時間（D-046、D-051） */

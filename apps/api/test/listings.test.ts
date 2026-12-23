@@ -218,6 +218,19 @@ describe("出品を申請する（POST /v1/listings、FR-020〜022、BR-10）", 
     expect((await apply(fam, {}, [img])).status).toBe(400);
   });
 
+  it("送ってから23時間をすぎた写真は使えない（1日で消す定期実行と重ならないように）", async () => {
+    const fam = await newFamily();
+    const old = await upload(fam);
+    const fresh = await upload(fam);
+    const db0 = await admin();
+    await db0.query("update app.image_uploads set created_at = now() - interval '23 hours 30 minutes' where id = $1", [old]);
+    await db0.query("update app.image_uploads set created_at = now() - interval '22 hours' where id = $1", [fresh]);
+    const res = await apply(fam, {}, [old]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { fields: Record<string, string> } }).error.fields.imageIds).toBe("しゃしんを もういちど えらんでね");
+    expect((await apply(fam, {}, [fresh])).status).toBe(201);
+  });
+
   it("同じ写真で同時に5回申請しても、出品は1つだけ（2回押し）", async () => {
     const fam = await newFamily();
     const img = await upload(fam);

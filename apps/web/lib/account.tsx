@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, ApiError, childMode, PARENT_MODE_EXPIRED, parentKey, type Me } from "./api";
+import { api, ApiError, childMode, errorMessage, PARENT_MODE_EXPIRED, parentKey, type Me } from "./api";
 import { isConfigured } from "./config";
 import { supabase } from "./supabase";
 
@@ -11,8 +11,14 @@ import { supabase } from "./supabase";
  * - signedOut：ログインしていない
  * - registering：ログインしたが、家庭をまだ作っていない（登録の途中）
  * - ready：使える
+ * - error：読み込めなかった（つながらない、サーバーの不調、回数の制限など）。もう一度ためせる
  */
-type State = { status: "loading" } | { status: "signedOut" } | { status: "registering" } | { status: "ready"; me: Me };
+type State =
+  | { status: "loading" }
+  | { status: "signedOut" }
+  | { status: "registering" }
+  | { status: "ready"; me: Me }
+  | { status: "error"; message: string };
 
 type Account = {
   state: State;
@@ -46,7 +52,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         await supabase().auth.signOut();
         return setState({ status: "signedOut" });
       }
-      throw e;
+      // ここで止めると、画面がずっと「よみこみちゅう」になる。理由を出し、もう一度ためせるようにする
+      setState({ status: "error", message: errorMessage(e) });
     }
   }, []);
 
@@ -58,9 +65,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     });
     const onExpired = () => void reload();
     window.addEventListener(PARENT_MODE_EXPIRED, onExpired);
+    // 保護者モードのまま30分さわらなければ、画面の側でも閉じる（子供に渡したとき、保護者の画面を見せたままにしない）
+    const checkIdle = () => {
+      if (parentKey.get() && parentKey.idleTooLong()) {
+        parentKey.clear();
+        void reload();
+      }
+    };
+    const timer = window.setInterval(checkIdle, 30 * 1000);
+    document.addEventListener("visibilitychange", checkIdle);
     return () => {
       data.subscription.unsubscribe();
       window.removeEventListener(PARENT_MODE_EXPIRED, onExpired);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", checkIdle);
     };
   }, [reload]);
 
@@ -91,7 +109,19 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }),
     [state, reload],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      {state.status === "error" ? (
+        <LoadError
+          message={state.message}
+          onRetry={() => {
+            setState({ status: "loading" });
+            void reload();
+          }}
+        />
+      ) : children}
+    </Ctx.Provider>
+  );
 }
 
 export function useAccount(): Account {
@@ -112,4 +142,23 @@ export function useMe(): Me | null {
     if (state.status === "registering") router.replace("/signup/household/");
   }, [state.status, router]);
   return state.status === "ready" ? state.me : null;
+}
+
+/** 読み込めなかったときの画面。子供が見ることもあるので、やさしい言葉にする */
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="mx-auto flex min-h-[60dvh] max-w-md flex-col items-center justify-center gap-4 p-6 text-center" role="alert">
+      <p className="text-5xl" aria-hidden>
+        📡
+      </p>
+      <p className="text-xl font-extrabold">いま つながりにくいよ</p>
+      <p className="text-sm font-bold text-ink-soft">{message}</p>
+      <button
+        className="toy-btn toy-btn-lg toy-btn-green w-full"
+        onClick={onRetry}
+      >
+        もういちど ためす
+      </button>
+    </div>
+  );
 }

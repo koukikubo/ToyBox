@@ -481,6 +481,25 @@ describe("成立と無効（E-08, E-15）", () => {
     expect(ev.rowCount).toBe(1);
   });
 
+  it("同じ家庭の2台から、承認と却下が同時に来ても、片方だけが通る", async () => {
+    const { a, b, give, get, id } = await requested();
+    await expectAct(a, id, "own_parent_approve", 200);
+    await expectAct(b, id, "partner_child_accept", 200, { asChild: true });
+    await parentKey(b);
+    const [approve, reject] = await Promise.all([act(b, id, "partner_parent_approve"), act(b, id, "partner_parent_reject")]);
+    expect([approve.status, reject.status].sort()).toEqual([200, 409]);
+    const row = await exchangeRow(id);
+    if (approve.status === 200) {
+      expect(row.status).toBe("established");
+      expect([await listingStatus(give), await listingStatus(get)]).toEqual(["reserved", "reserved"]);
+    } else {
+      expect(row).toEqual({ status: "rejected_by_partner_parent", end_reason: "rejected" });
+      expect([await listingStatus(give), await listingStatus(get)]).toEqual(["published", "published"]);
+    }
+    const ev = await (await admin()).query("select 1 from app.exchange_events where exchange_id = $1 and action in ('partner_parent_approve', 'partner_parent_reject')", [id]);
+    expect(ev.rowCount).toBe(1);
+  });
+
   it("おもちゃが取り下げられたら、成立前の申請は無効になる（D-049）", async () => {
     const { a, b, give, id } = await requested();
     await expectAct(a, id, "own_parent_approve", 200);
