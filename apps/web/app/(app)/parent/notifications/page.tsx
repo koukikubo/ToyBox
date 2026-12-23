@@ -62,7 +62,8 @@ function NotificationsPage({ me }: { me: Me }) {
                 className={`toy-card block w-full p-4 text-left ${n.read ? "opacity-70" : "bg-sun-light"}`}
                 onClick={async () => {
                   if (!n.read) await markRead({ ids: [n.id] });
-                  router.push(n.path);
+                  // 開く先は、この画面の中だけにする（念のため。サーバーは決まったパスしか作らない）
+                  router.push(n.path.startsWith("/") && !n.path.startsWith("//") ? n.path : "/parent/");
                 }}
               >
                 <p className="flex items-center gap-2 font-extrabold">

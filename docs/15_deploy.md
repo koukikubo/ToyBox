@@ -16,6 +16,31 @@
 
 ---
 
+## ボタン1つで公開する（ふだんはこれだけ）
+
+リポジトリの一番上の **`公開する.command`** を、Mac の Finder で**ダブルクリック**する。ターミナルが開いて、順に進む。
+
+- **はじめての1回**：試験用の環境を作るところから始まる（下の §1〜§3 を自動で行う。20〜30分）。ブラウザで Cloudflare・Supabase の画面が開くので、画面に出る案内のとおりに操作し、聞かれた値を貼り付ける
+- **2回目から**：何も聞かれずに、main の最新を取ってくる → 型とテスト → DB の変更（マイグレーション）→ API → 管理画面 → 画面 → 動いているかの確認、まで進み、最後に画面を開く
+- 途中で止まっても、直してから**もう一度ダブルクリックすれば、続きから**進む
+
+先に入れておくもの：**Node.js 22**（https://nodejs.org/ ）と **git**（ターミナルで `xcode-select --install`）。リポジトリは §0 の手順 2 で取ってくる。
+
+**値と秘密の置き場所**（D-061。どれも GitHub には出ない）
+
+| もの | 置き場所 |
+|---|---|
+| 秘密ではない値（アドレスの名前、Supabase のプロジェクトの ID、公開してよい鍵、Hyperdrive の ID、Access のチーム名・AUD） | Mac の `deploy/staging.local.env`（git に入れない）。公開のたびに、設定ファイルの `REPLACE_…` に入れた写し（`*.rendered.*`）を作って使う |
+| DB の接続文字列（パスワード入り） | Mac の**キーチェーン**（名前：`toybox-staging-db-url`）。「キーチェーンアクセス」で見られる |
+| Supabase の secret key、保護者モードの秘密の値 | Cloudflare の秘密の設定だけ（Mac にも残さない） |
+| API 用の DB のロール（toy_api）のパスワード | 作って DB と Hyperdrive に入れるだけ（控えは要らない） |
+
+**管理画面の守り（§5）は、あとからでよい**。設定するまで、管理画面は**だれも入れない**状態で公開される。設定するときは、Zero Trust の画面で §5 の 1〜4 を行ってから、`公開する.command` を押して「いま設定しますか？」に `y` と答え、チーム名と AUD タグを貼り付ける。
+
+以下の §0〜§5 は、ボタンが中で行っていることの説明（うまくいかないときに見る）。
+
+---
+
 ## 0. Mac の準備
 
 1. Node.js 22、Git を入れる
@@ -38,7 +63,7 @@
 4. 秘密を作るための道具を確かめる：`openssl rand -base64 32` を実行して、ランダムな文字列が出ればよい
 
 **作業の途中で出てくる値の控え方**
-- **秘密ではない値**（プロジェクトの ID、アドレス、publishable key、Hyperdrive の ID など）：設定ファイルの `REPLACE_…` に書き込む。最後に変更の束（PR）として出す
+- **秘密ではない値**（プロジェクトの ID、アドレス、publishable key、Hyperdrive の ID など）：`deploy/staging.local.env` に書く（名前は、下の手順の → の後ろに書いたもの。git には入れない）
 - **秘密の値**（DB のパスワード、secret key、`toy_api` のパスワード）：Mac のパスワードのアプリに控える。ファイルには書かない
 
 ---
@@ -48,9 +73,9 @@
 1. Supabase の管理画面で **New project**
    - 名前：`toy-staging`、地域：**Tokyo（Northeast Asia）**
    - DB のパスワード：自動で作られたものを、パスワードのアプリに控える
-2. プロジェクトの ID（URL の `https://<ID>.supabase.co` の部分）を控える → `REPLACE_STAGING_PROJECT_REF`
+2. プロジェクトの ID（URL の `https://<ID>.supabase.co` の部分）を控える → `STAGING_PROJECT_REF`
 3. **Project Settings → API Keys**
-   - `sb_publishable_…`（公開してよい鍵）→ `deploy/staging.env` の `REPLACE_STAGING_PUBLISHABLE_KEY`
+   - `sb_publishable_…`（公開してよい鍵）→ `STAGING_PUBLISHABLE_KEY`
    - `sb_secret_…`（秘密の鍵）→ パスワードのアプリへ。§3 の手順 5 で使う
 4. **Data API**：公開するスキーマ（Exposed schemas）に `app` を**入れない**（最初の設定のまま `public` だけ）
 5. **Authentication → Sign In / Providers**：**Allow new users to sign up を切る**（利用者は API が招待コードを確かめてから作る。D-043）
@@ -79,7 +104,7 @@ insert into app.admins (email) values ('管理画面に GitHub でログイン�
 
 ## 3. Cloudflare
 
-1. **workers.dev のサブドメインを決める**（Workers & Pages → 右側の Subdomain）。決めた名前 → `REPLACE_ACCOUNT_SUBDOMAIN`。後で変えるとアドレスとパスキーが変わるので、変えない前提で決める
+1. **workers.dev のサブドメインを決める**（Workers & Pages → 右側の Subdomain）。決めた名前 → `ACCOUNT_SUBDOMAIN`。後で変えるとアドレスとパスキーが変わるので、変えない前提で決める
 2. **R2 を有効にし**、バケットを作る：`toy-images-staging`（公開のアクセスは**有効にしない**。写真は API から配る）
 3. **DB のつなぎ口（Hyperdrive）を作る**
    - 先に Supabase の **SQL Editor** で、API 用のロール（§2 のマイグレーションで作られる）にパスワードを付ける（パスワードは `openssl rand -base64 32` で作り、パスワードのアプリに控える。記号 `/` `+` `=` は URL で困るので、出たら作り直すか英数字だけにする）
@@ -96,16 +121,20 @@ insert into app.admins (email) values ('管理画面に GitHub でログイン�
 
    - **つながらないと言われたら**（同じく `--caching-disabled` を付けて。Supabase の無料プランの Direct connection は IPv6 だけのため。10 F-06）：**Session pooler** の文字列で作り直す。ユーザー名は `toy_api.<プロジェクトのID>`、ホストは `aws-0-<地域>.pooler.supabase.com`、ポートは `5432`
    - `--caching-disabled` を必ず付ける。Hyperdrive は最初の設定では読み取りの結果を60秒ためて使い回すため、保存した直後に古い内容が見えてしまう（D-041 でためない決まり）
-   - 出てきた ID → `REPLACE_STAGING_HYPERDRIVE_ID`（`apps/api/wrangler.jsonc` と `wrangler.admin.jsonc` の2か所）
-4. 設定ファイルの `REPLACE_…` をすべて置き換える（`deploy/staging.env`、`apps/api/wrangler.jsonc`、`apps/api/wrangler.admin.jsonc`）。管理画面の `REPLACE_TEAM_NAME`・`REPLACE_STAGING_ACCESS_AUD` は §5 で決まるので、いったん仮の文字（例：`pending`）にしておく
+   - 出てきた ID → `STAGING_HYPERDRIVE_ID`
+4. 値を `deploy/staging.local.env` に書く（`node scripts/deploy-helper.mjs set 名前=値`）。設定ファイルの `REPLACE_…` は変えない（公開のたびに、値を入れた写しを作る）。管理画面の `TEAM_NAME`・`STAGING_ACCESS_AUD` は §5 で決まるので、それまでは書かない（だれも入れない値が入る）
 5. **API の秘密を置く**（値は聞かれたときに貼り付ける。画面にもログにも残らない）
 
    ```bash
-   cd apps/api && npx wrangler secret put SUPABASE_SECRET_KEY --env staging
+   node scripts/deploy-helper.mjs render
    ```
 
    ```bash
-   npx wrangler secret put PARENT_MODE_SECRET --env staging
+   cd apps/api && npx wrangler secret put SUPABASE_SECRET_KEY -c wrangler.staging.rendered.jsonc --env staging
+   ```
+
+   ```bash
+   npx wrangler secret put PARENT_MODE_SECRET -c wrangler.staging.rendered.jsonc --env staging
    ```
 
    `PARENT_MODE_SECRET` には `openssl rand -base64 48` で作った値を入れる（控えは要らない。替えると保護者モードの PIN の入れ直しが要るだけ）
@@ -116,16 +145,16 @@ insert into app.admins (email) values ('管理画面に GitHub でログイン�
 bash scripts/deploy-staging.sh
 ```
 
-型とテスト → API → 管理画面 → 画面 の順に送り出し、最後に API の `/health` を確かめる。`REPLACE_…` が残っていると、何もせずに止まる。
+型とテスト →（`STAGING_DB_URL` があれば）DB の変更 → API → 管理画面 → 画面 の順に送り出し、最後に API の `/health` を確かめる。`deploy/staging.local.env` の値が足りないと、何もせずに止まる。
 
 ## 5. 管理画面を守る（Cloudflare Access）
 
-1. Cloudflare の **Zero Trust** を始める（チーム名を決める → `REPLACE_TEAM_NAME`。無料プランを選ぶ）
+1. Cloudflare の **Zero Trust** を始める（チーム名を決める → `TEAM_NAME`。無料プランを選ぶ）
 2. **Settings → Authentication** で、ログインの方法に **GitHub** を足す（画面の案内のとおり、GitHub の OAuth アプリを作る）。GitHub の2段階認証を有効にしておく（D-043）
 3. Workers & Pages → `toy-admin-staging` → **Settings → Domains & Routes** → workers.dev の **Enable Cloudflare Access**
    - 入れてよいメールアドレスを、§2 で `app.admins` に入れたものだけにする
-4. Zero Trust → **Access → Applications** で、できたアプリの **AUD タグ**を控える → `REPLACE_STAGING_ACCESS_AUD`
-5. `apps/api/wrangler.admin.jsonc` の仮の文字を置き換えて、もう一度送り出す（`bash scripts/deploy-staging.sh`）
+4. Zero Trust → **Access → Applications** で、できたアプリの **AUD タグ**を控える → `STAGING_ACCESS_AUD`
+5. チーム名と AUD タグを入れて、もう一度送り出す（`公開する.command` を押して、「いま設定しますか？」に `y`）
 6. 確かめる：別のブラウザ（ログインしていない状態）で管理画面を開くと、Cloudflare のログインの画面が出る。ログインすると管理画面のホームが出る
 
 ## 6. 監視を動かす（docs/14_operations.md §1）
@@ -149,13 +178,9 @@ GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-s
 
 うまくいかないところは、Cloudflare の Workers のログ（API・管理画面）と、ブラウザの開発者ツールのコンソールを見る。
 
-## 8. 設定ファイルを変更の束にする
+## 8. 値の控え
 
-`REPLACE_…` を置き換えた設定ファイル（秘密は入っていない）を、ブランチを切って PR にする。秘密が入っていないことを、出す前に確かめる。
-
-```bash
-git diff
-```
+試験用の環境の値は、Mac の `deploy/staging.local.env` とキーチェーンにある。リポジトリの設定ファイルは変わらないので、変更の束にするものはない。Mac を替えるときは、`deploy/staging.local.env` を新しい Mac にコピーする（無ければ、はじめての準備のときと同じことを聞かれる。Hyperdrive は作り直しになる）。
 
 ---
 
@@ -165,3 +190,5 @@ git diff
 - Supabase のパスキー（ベータ）が、workers.dev のアドレスで登録・ログインできるか
 - 画面の安全のための設定（`scripts/web-headers.mjs` が作る Content-Security-Policy）で、本物の Supabase へのログインが止められないか（手元では、見本の API で画面が壊れないことだけを確かめた）
 - 定期実行（Cron Triggers）が、無料プランの CPU 時間（10ms）に収まるか（11 §5.6）
+- Supabase のメールのログイン（Email）を切っても、このサービスのログイン（API が作る1回だけのトークン）が動くか。動くなら切る（docs/17_security-review.md R2）
+- `公開する.command` は、この環境（Linux）で、Cloudflare・Mac の部分を「まね」に替えて、はじめから終わりまで通した（DB の変更は本物の PostgreSQL に当てた）。本物の Mac と Cloudflare・Supabase では、まだ動かしていない
