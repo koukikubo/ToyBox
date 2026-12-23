@@ -12,3 +12,8 @@ worker-configuration.d.ts
 supabase/.temp/
 test-results/
 playwright-report/
+
+# 公開の値（Mac だけに置く）と、それを入れた設定ファイルの写し（scripts/deploy-helper.mjs）
+deploy/staging.local.env
+deploy/*.rendered.env
+apps/api/*.rendered.jsonc

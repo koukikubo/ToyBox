@@ -1,34 +1,46 @@
 #!/usr/bin/env bash
-# 試験用の環境に送り出す（docs/15_deploy.md §4）。開発者の Mac で、リポジトリの一番上から実行する。
+# 試験用の環境に送り出す（docs/15_deploy.md §4）。開発者の Mac で使う。
+# ふだんは、リポジトリの一番上の「公開する.command」をダブルクリックする（それがこのスクリプトを呼ぶ）。
 #   bash scripts/deploy-staging.sh
-# 先に `npx wrangler login` で Cloudflare にログインしておく。DB の変更（マイグレーション）は、このスクリプトでは当てない（§3）
+# 先に `npx wrangler login` で Cloudflare にログインしておく。
+# 試験用の環境の値は deploy/staging.local.env から入れる（scripts/deploy-helper.mjs の render）。
+# DB の変更（マイグレーション）は、環境変数 STAGING_DB_URL があるときだけ当てる（公開する.command は Mac のキーチェーンから渡す）
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# 道具（試すときは、環境変数で差し替えられる）
+WRANGLER="${WRANGLER:-$PWD/node_modules/.bin/wrangler}"
+supabase_cli() {
+  if [ -n "${SUPABASE_BIN:-}" ]; then "$SUPABASE_BIN" "$@"; else npx --yes supabase@3.7.0 "$@"; fi
+}
 
-# 置き換え忘れを止める
-# （行の頭が // や # の説明の行は見ない）
-if grep -nE '^[[:space:]]*[^/#[:space:]].*REPLACE_' deploy/staging.env apps/api/wrangler.jsonc apps/api/wrangler.admin.jsonc; then
-  echo "上の REPLACE_… を、Cloudflare と Supabase の値に置き換えてから、もう一度実行してください" >&2
-  exit 1
-fi
+# 値を入れた設定ファイルの写しを作る（値が足りなければ、何もせずに止まる）
+node scripts/deploy-helper.mjs render
 
 set -a
 # shellcheck disable=SC1091
-source deploy/staging.env
+source deploy/staging.rendered.env
 set +a
 
 echo "== 確認（型とテスト） =="
 npm run typecheck
 npm test
 
+if [ -n "${STAGING_DB_URL:-}" ]; then
+  # API より先に当てる（新しい API は新しい DB を前提にする）。2回目からは、新しいものだけが当たる
+  echo "== DB の変更（マイグレーション） =="
+  supabase_cli db push --yes --remote="$STAGING_DB_URL"
+else
+  echo "（STAGING_DB_URL が無いので、DB の変更は当てません）"
+fi
+
 echo "== API =="
-(cd apps/api && npx wrangler deploy --env staging)
+(cd apps/api && "$WRANGLER" deploy -c wrangler.staging.rendered.jsonc --env staging)
 
 echo "== 管理画面 =="
-(cd apps/api && npx wrangler deploy -c wrangler.admin.jsonc --env staging)
+(cd apps/api && "$WRANGLER" deploy -c wrangler.admin.staging.rendered.jsonc --env staging)
 
 echo "== 画面 =="
-(cd apps/web && rm -rf .next out && npx next build && node ../../scripts/web-headers.mjs out && npx wrangler deploy --env staging)
+(cd apps/web && rm -rf .next out && npx next build && node ../../scripts/web-headers.mjs out && "$WRANGLER" deploy --env staging)
 
 echo "== 動いているか =="
 if curl -fsS --max-time 20 "$NEXT_PUBLIC_API_URL/health"; then

@@ -1,0 +1,109 @@
+# 公開する.command と scripts/setup-staging.sh で使う道具（Mac の bash 3.2 でも動く書き方にする）
+# shellcheck shell=bash
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# 道具（試すときは、環境変数で差し替えられる）
+WRANGLER="${WRANGLER:-$ROOT/node_modules/.bin/wrangler}"
+# Supabase の道具（版を決めて使う。docs/15_deploy.md §2）
+supabase_cli() {
+  if [ -n "${SUPABASE_BIN:-}" ]; then "$SUPABASE_BIN" "$@"; else npx --yes supabase@3.7.0 "$@"; fi
+}
+# Mac のキーチェーンに置く名前（DB の接続文字列。パスワードを含むので、ファイルには書かない）
+KEYCHAIN_SERVICE="toybox-staging-db-url"
+
+say() { printf '\n\033[1;34m▶ %s\033[0m\n' "$*" >&2; }
+ok() { printf '\033[1;32m✔ %s\033[0m\n' "$*" >&2; }
+warn() { printf '\033[1;33m⚠ %s\033[0m\n' "$*" >&2; }
+die() {
+  printf '\033[1;31m✖ %s\033[0m\n' "$*" >&2
+  exit 1
+}
+
+# 入力を受け取る（$1：聞くこと、$2：形の種類。deploy-helper.mjs の check）。形が違えば聞き直す
+ask() {
+  local answer
+  while true; do
+    printf '%s\n> ' "$1" >&2
+    IFS= read -r answer
+    answer="$(printf '%s' "$answer" | tr -d '[:space:]')"
+    if [ -z "${2:-}" ] || node "$ROOT/scripts/deploy-helper.mjs" check "$2" "$answer"; then
+      printf '%s' "$answer"
+      return
+    fi
+  done
+}
+
+# 画面に出さずに受け取る（パスワード・秘密の鍵）
+ask_secret() {
+  local answer
+  while true; do
+    printf '%s（入れた文字は画面に出ません）\n> ' "$1" >&2
+    IFS= read -rs answer
+    printf '\n' >&2
+    if [ -z "${2:-}" ]; then
+      [ -n "$answer" ] && { printf '%s' "$answer"; return; }
+    elif node "$ROOT/scripts/deploy-helper.mjs" check "$2" "$answer"; then
+      printf '%s' "$answer"
+      return
+    fi
+  done
+}
+
+pause() {
+  printf '\n%s\n' "${1:-終わったら Enter を押してください}" >&2
+  IFS= read -r _
+}
+
+yes_no() {
+  local a
+  printf '%s [y/N]\n> ' "$1" >&2
+  IFS= read -r a
+  [ "$a" = "y" ] || [ "$a" = "Y" ]
+}
+
+open_url() {
+  if command -v open >/dev/null 2>&1; then open "$1" >/dev/null 2>&1 || true; fi
+  printf '  %s\n' "$1" >&2
+}
+
+keychain_get() {
+  security find-generic-password -a "${USER:-$(id -un)}" -s "$KEYCHAIN_SERVICE" -w 2>/dev/null || true
+}
+
+keychain_set() {
+  security add-generic-password -U -a "${USER:-$(id -un)}" -s "$KEYCHAIN_SERVICE" -l "ToyBox 試験用の DB" -w "$1" >/dev/null
+}
+
+# DB の接続文字列を聞いて、キーチェーンに置く（Supabase の Session pooler）
+ask_db_url() {
+  local pooler password url
+  say "Supabase の DB への接続文字列を入れます"
+  echo "Supabase のプロジェクトの画面の上の「Connect」→「Session pooler」の文字列をコピーして貼り付けてください" >&2
+  echo "（postgresql://postgres.○○:[YOUR-PASSWORD]@○○.pooler.supabase.com:5432/postgres の形）" >&2
+  while true; do
+    printf '> ' >&2
+    IFS= read -r pooler
+    if node "$ROOT/scripts/deploy-helper.mjs" pooler-host "$pooler" >/dev/null; then break; fi
+  done
+  password="$(ask_secret "DB のパスワード（プロジェクトを作ったときのもの）")"
+  url="$(DB_PASSWORD="$password" node "$ROOT/scripts/deploy-helper.mjs" db-url "$pooler")"
+  keychain_set "$url"
+  ok "Mac のキーチェーンに置きました（名前：$KEYCHAIN_SERVICE）"
+  printf '%s' "$url"
+}
+
+# DB の変更（マイグレーション）を当てる。2回目からは新しいものだけ
+db_push() {
+  (cd "$ROOT" && supabase_cli db push --yes --remote="$1")
+}
+
+# SQL を流す。秘密を含みうるので、本人だけが読めるファイルにして、終わったら消す
+db_sql() {
+  local dir rc
+  dir="$(mktemp -d)"
+  (umask 077 && printf '%s\n' "$2" >"$dir/q.sql")
+  rc=0
+  (cd "$ROOT" && supabase_cli db query --yes --remote="$1" -f "$dir/q.sql" >/dev/null) || rc=$?
+  rm -rf "$dir"
+  return $rc
+}

@@ -25,7 +25,9 @@
 | `docs/12_ui-ux-design.md` | 画面の一覧と移り方 |
 | `docs/13_test-design.md` | テストの層と観点 |
 | `docs/14_operations.md` | 監視・バックアップ・復元の手順 |
-| `docs/15_deploy.md` | 公開の手順（試験用） |
+| `docs/15_deploy.md` | 公開の手順（試験用）。ふだんは Mac で `公開する.command` をダブルクリックするだけ |
+| `docs/16_edge-cases.md` | 意図しない使い方・例外の洗い出し |
+| `docs/17_security-review.md` | 公開の前のセキュリティの確認と、残っていること |
 | `apps/web/` | 画面（Next.js の静的出力） |
 | `apps/api/` | API（Hono、Cloudflare Workers、Hyperdrive 経由の PostgreSQL） |
 | `packages/shared/` | 業務ルール（画面と API で共有する純粋な関数） |
