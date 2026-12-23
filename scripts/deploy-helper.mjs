@@ -13,7 +13,7 @@
 //   node scripts/deploy-helper.mjs set NAME=VALUE ...  deploy/staging.local.env に値を書く
 //   node scripts/deploy-helper.mjs get NAME            deploy/staging.local.env の値を出す（なければ空）
 //   node scripts/deploy-helper.mjs needs-setup         はじめての準備が要れば 0、要らなければ 1
-//   node scripts/deploy-helper.mjs access-pending      管理画面の守り（Access）が未設定なら 0、設定済みなら 1
+//   node scripts/deploy-helper.mjs admin-pending       管理画面のログイン（GitHub）が未設定なら 0、設定済みなら 1
 //   node scripts/deploy-helper.mjs render              値を入れた設定ファイルの写しを作る（足りなければ 1）
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -37,8 +37,8 @@ const PATTERNS = {
   secret: [/^sb_secret_[A-Za-z0-9_-]{10,}$/, "sb_secret_ で始まる鍵を入れてください"],
   kv: [/^[0-9a-f]{32}$/, "32文字の ID（0〜9 と a〜f）ではありません"],
   hyperdrive: [/^[0-9a-f]{32}$/, "32文字の ID（0〜9 と a〜f）ではありません"],
-  team: [/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, "チーム名（○○○.cloudflareaccess.com の ○○○）を入れてください"],
-  aud: [/^[A-Za-z0-9]{20,128}$/, "AUD タグ（英数字の長い文字列）を入れてください"],
+  github: [/^[A-Za-z0-9.]{16,30}$/, "GitHub の OAuth アプリの Client ID（英数字の20文字ほど）を入れてください"],
+  "github-secret": [/^[A-Za-z0-9_-]{32,100}$/, "Client secret（英数字の40文字ほど）を入れてください。Client ID とは別のものです"],
   email: [/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/, "メールアドレスの形ではありません"],
 };
 
@@ -49,13 +49,12 @@ const NAMES = {
   STAGING_PUBLISHABLE_KEY: "publishable",
   STAGING_IMAGES_KV_ID: "kv",
   STAGING_HYPERDRIVE_ID: "hyperdrive",
-  TEAM_NAME: "team",
-  STAGING_ACCESS_AUD: "aud",
+  STAGING_GITHUB_CLIENT_ID: "github",
 };
 /** はじめての準備で決まるもの（管理画面の守りは、あとからでよい） */
 const REQUIRED = ["ACCOUNT_SUBDOMAIN", "STAGING_PROJECT_REF", "STAGING_PUBLISHABLE_KEY", "STAGING_IMAGES_KV_ID", "STAGING_HYPERDRIVE_ID"];
-/** 管理画面の守りが未設定の間に入れておく値。本物の Access のトークンは、これでは通らないので、だれも入れない */
-const LOCKED = { TEAM_NAME: "not-configured", STAGING_ACCESS_AUD: "notconfigurednotconfigured" };
+/** 管理画面のログインが未設定の間に入れておく値。この値の間は、だれも入れない（apps/api/src/admin/github-login.ts の loginReady） */
+const LOCKED = { STAGING_GITHUB_CLIENT_ID: "not-configured" };
 
 function fail(message) {
   console.error(message);
@@ -140,9 +139,9 @@ switch (cmd) {
     process.exit(REQUIRED.every((k) => values[k]) ? 1 : 0);
     break;
   }
-  case "access-pending": {
+  case "admin-pending": {
     const values = readLocal();
-    process.exit(values.TEAM_NAME && values.STAGING_ACCESS_AUD ? 1 : 0);
+    process.exit(values.STAGING_GITHUB_CLIENT_ID ? 1 : 0);
     break;
   }
   case "render": {

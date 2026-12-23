@@ -147,3 +147,25 @@ ensure_api_secrets() {
     ok "PARENT_MODE_SECRET を作って置きました"
   fi
 }
+
+# 管理画面のログインの秘密（GITHUB_CLIENT_SECRET、ADMIN_SESSION_SECRET。D-068）が無ければ置く。
+# GitHub の Client ID を入れて render を済ませてから呼ぶ
+ensure_admin_secrets() {
+  local config="wrangler.admin.staging.rendered.jsonc" secrets github_secret
+  if ! secrets="$(cd "$ROOT/apps/api" && "$WRANGLER" secret list -c "$config" --env staging --format json 2>/dev/null)"; then
+    (cd "$ROOT/apps/api" && "$WRANGLER" deploy -c "$config" --env staging >/dev/null)
+    secrets="$(cd "$ROOT/apps/api" && "$WRANGLER" secret list -c "$config" --env staging --format json)"
+  fi
+  if ! printf '%s' "$secrets" | grep -q '"GITHUB_CLIENT_SECRET"'; then
+    echo "GitHub の OAuth アプリの画面で「Generate a new client secret」を押し、出てきた値をコピーしてください（1回しか出ません）。" >&2
+    github_secret="$(ask_secret "Client secret を貼り付けてください" github-secret)"
+    printf '%s' "$github_secret" | (cd "$ROOT/apps/api" && "$WRANGLER" secret put GITHUB_CLIENT_SECRET -c "$config" --env staging >/dev/null)
+    github_secret=""
+    ok "GITHUB_CLIENT_SECRET を置きました"
+  fi
+  if ! printf '%s' "$secrets" | grep -q '"ADMIN_SESSION_SECRET"'; then
+    # 控えは要らない（替えると、管理画面にログインし直すだけ）
+    openssl rand -base64 48 | tr -d '\n' | (cd "$ROOT/apps/api" && "$WRANGLER" secret put ADMIN_SESSION_SECRET -c "$config" --env staging >/dev/null)
+    ok "ADMIN_SESSION_SECRET を作って置きました"
+  fi
+}

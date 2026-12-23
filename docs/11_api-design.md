@@ -29,7 +29,7 @@
 | A-06 | Supabase Auth の「利用者の作成前のフック」で、条件に合わない登録を拒否できる | A-05 の代わりの手段 | [S-09] |
 | A-07 | Hono は、Cloudflare の公式の手順で紹介されている、Workers で動く軽いフレームワーク | API のフレームワークに使う（§3.1） | [S-10][S-11] |
 | A-08 | Workers の回数の制限（Rate Limiting）の機能は、拠点ごとのおおよその制限で、厳密ではない。無料プランで使えるかは、公式の文書で明記を確認できなかった | 厳密に数える必要があるもの（PIN の失敗など）は DB で数える（§8） | [S-12] |
-| A-09 | Cloudflare Access（Zero Trust）は、無料プランで50人まで使える。Access を通った要求には署名つきのトークンが付き、Workers で確かめられる | 管理画面の認証に使う（§6） | [S-13][S-14] |
+| A-09 | Cloudflare Access（Zero Trust）は、無料プランで50人まで使える。**ただし、始めるときに支払い方法の登録が必須**（2026-12-24 に実際の画面で確認）。GitHub の OAuth は無料で使え、PKCE（S256）に対応し、`read:user` の範囲で2段階認証の有無を読める | Access は使わず、GitHub で直接ログインする（§6、D-068） | [S-13][S-15][S-16] |
 
 ---
 
@@ -219,7 +219,7 @@ MVP では、画面を開いたとき、戻ってきたときに取り直しま�
 | 保護者 | ログインのトークン＋保護者モードの鍵 |
 | 子供 | ログインのトークン＋子供の ID（保護者モードの鍵なし） |
 | 子供・保護者どちらでも | ログインのトークンだけ（一覧の表示など） |
-| 運営者 | Cloudflare Access を通った要求（§6） |
+| 運営者 | GitHub でログインし、ログインの印（Cookie）を持つ要求（§6、D-068） |
 | システム | 定期実行（Cron）。HTTP では呼べない |
 
 ### 4.2 すべての要求で確かめること
@@ -373,9 +373,9 @@ MVP では、画面を開いたとき、戻ってきたときに取り直しま�
 
 | 項目 | 方針 |
 |---|---|
-| 場所 | （D-055）API とは別の Worker（`toy-admin`。`toy-admin.<アカウント>.workers.dev`）。独自ドメインがないため（D-051）、workers.dev のアドレス全体を Access で守る。画面は Worker が HTML を返し、操作はフォームの POST（Origin を確かめる）。（変更前の案：`admin.<domain>/admin/v1/...`） |
-| 認証 | **Cloudflare Access** で守る（A-09）。運営者は GitHub のアカウント（2段階認証が必須。D-041）でログインする。Worker は Access の署名つきトークン（`Cf-Access-Jwt-Assertion`）の署名・発行者（チームのアドレス）・対象（AUD タグ）を確かめ、`admins` に登録されたメールアドレスの人だけを通す。**実装**：`apps/api/src/admin/`（access.ts・ops.ts・app.ts）、`wrangler.admin.jsonc` |
-| 理由 | 管理画面のログインと2段階認証を自作しなくてよい。無料プランで使える |
+| 場所 | （D-055）API とは別の Worker（`toy-admin`。`toy-admin.<アカウント>.workers.dev`）。独自ドメインがないため（D-051）、workers.dev のアドレスに置き、ログインで守る（D-068）。画面は Worker が HTML を返し、操作はフォームの POST（Origin を確かめる）。（変更前の案：`admin.<domain>/admin/v1/...`） |
+| 認証 | （D-068）運営者は **GitHub のアカウント**（2段階認証が必須。D-041）でログインする。`/login/github` → GitHub → `/login/callback` の順。state と PKCE を確かめ、GitHub の API で「2段階認証が有効」「確認済みのメールアドレスが `admins` にある」人だけに、署名したログインの印（Cookie。`__Host-`、HttpOnly、SameSite=Lax、8時間）を渡す。要求ごとに、印の署名と、いまも `admins` にいることを確かめる。**実装**：`apps/api/src/admin/`（github-login.ts・ops.ts・app.ts）、`wrangler.admin.jsonc`。（変更前：Cloudflare Access。カードの登録が必須のためやめた） |
+| 理由 | パスワードと2段階認証を自作しなくてよい。無料で、カードの登録も要らない |
 | 記録 | 運営者の操作と、個人情報・通報されたメッセージの閲覧は、すべて監査ログに残す（NFR-PR-06） |
 
 | メソッドとパス | 内容 | 要件 |
@@ -481,7 +481,7 @@ MVP では、画面を開いたとき、戻ってきたときに取り直しま�
 | 3 | 認証の画面だけ Supabase に直接つなぐ | ADR-04 の例外とし、公開用の鍵を画面に含める | 認証の画面を API で中継するのは過剰。データは `app` スキーマにあり、この鍵では読めない |
 | 4 | 保護者モード | 4桁の PIN、最後の操作から30分、5回間違えたらパスワードでのログイン、子供モードに切り替えたら鍵を無効にする | 子供が保護者の操作をできないことを、サーバー側でも守る（NFR-SE-03） |
 | 5 | フレームワークと URL | Hono と zod。URL は `/v1` から始める | 公式の手順がある。スマホアプリの古い版に対応できる |
-| 6 | 管理画面の認証 | Cloudflare Access（無料）で守り、GitHub の2段階認証でログインする | 管理画面の認証を自作しなくてよい |
+| 6 | 管理画面の認証 | （D-068）GitHub の OAuth で直接ログインする（2段階認証が必須）。（変更前：Cloudflare Access） | Access はカードの登録が必須だった。パスワードと2段階認証は GitHub に任せられる |
 | 7 | 画像の見せ方 | 推測できない URL で、ログインなしでも見られる配信にする | ログインを確かめて配信すると、要求の回数が無料枠（1日10万）を圧迫する。写真には顔などが写らないよう確認項目がある（FR-021） |
 | 8 | 「対象年齢で探す」（FR-031） | **MVP では外す**（名前・カテゴリ・状態で探す） | 出品に対象年齢の項目がない。小さい子供に対象年齢を選ばせるのは難しい。入れる場合は、保護者が承認するときに選ぶ方法がある |
 | 9 | 回数の制限 | §8 の表の値 | 嫌がらせと、無料枠を使い切らせる攻撃を防ぐ |
@@ -505,3 +505,5 @@ MVP では、画面を開いたとき、戻ってきたときに取り直しま�
 - [S-12] Cloudflare：Workers の Rate Limiting：https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
 - [S-13] Cloudflare：Zero Trust の料金（無料プラン50人まで）：https://www.cloudflare.com/plans/sase-zero-trust.md
 - [S-14] Cloudflare：Access の JWT の検証：https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/
+- [S-15] GitHub：Authorizing OAuth apps（state、PKCE、範囲）：https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
+- [S-16] GitHub：REST API の users（`two_factor_authentication`）：https://docs.github.com/en/rest/users/users

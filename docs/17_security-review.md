@@ -21,7 +21,7 @@
 | S9 | 写真 | ファイルの先頭で形式を確かめる（拡張子を信用しない）。位置情報など（Exif・XMP）が残っていれば断る。1MB まで。名前は推測できない（UUID）。`nosniff` | `image-format.ts`、`listings.test.ts` |
 | S10 | 子供の情報 | 他の家庭に出すのは、ニックネーム・アバター・年齢帯だけ（生まれ月は年齢帯に直して出す） | `listings.ts`、`exchanges.ts` |
 | S11 | エラーとログ | 内部の情報（DB のエラーの文言、入力の値）は返さない。ログにも本文を出さない | `app.ts` の `onError` |
-| S12 | 管理画面 | 別の Worker。Cloudflare Access ＋ そのトークンの確かめ ＋ `app.admins` の3重。よそのページからの送信を断る（Origin）。スクリプトを使わない厳しい CSP。操作と閲覧は監査ログに残す。Access を設定するまでは、だれも入れない | `admin/app.ts`、`admin/access.ts`、`admin.test.ts` |
+| S12 | 管理画面 | 別の Worker。GitHub でのログイン（state・PKCE・2段階認証が必須。D-068）＋ 署名した Cookie（HttpOnly、8時間）＋ 要求ごとの `app.admins` の確かめ。よそのページからの送信を断る（Origin）。スクリプトを使わない厳しい CSP。ログイン・操作・閲覧は監査ログに残す。設定するまでは、だれも入れない | `admin/app.ts`、`admin/github-login.ts`、`admin.test.ts` |
 | S13 | 画面 | CSP（外のスクリプトを読まない・枠に入れさせない）、`nosniff`。HTML をそのまま入れる書き方（`dangerouslySetInnerHTML`）は使っていない。保護者モードの鍵は、タブを閉じると消える場所（sessionStorage）に置き、30分さわらなければ消す | `scripts/web-headers.mjs`、`apps/web/e2e/parent-mode.spec.ts` |
 | S14 | 秘密 | リポジトリにも、これまでのコミットにも、鍵・パスワードは入っていない。秘密は Workers の秘密の設定と、Mac のキーチェーンだけ | `git log -p` を検索した |
 | S15 | 使っている部品 | 既知の弱点 0件 | `npm audit` |
@@ -43,3 +43,4 @@
 | R4 | PIN は4桁。5回で止まるので、当てずっぽうで当たる見込みは 2000回に1回 | D-043 で決めたとおり | 今のまま |
 | R5 | 保護者どうしのメッセージには、連絡先などを書ける | 手渡しのために必要（D-001 の範囲）。使ってはいけない言葉は止める | 今のまま |
 | R6 | 公開の作業（Mac）で、DB のパスワードを含む文字列が、道具に渡すときに一瞬だけ Mac の中で見える | 1人で使う Mac なので、受け入れる | 今のまま |
+| R7 | 管理画面のログインの印（Cookie）が盗まれると、ログアウトしても、期限（8時間）までは使える | 印はスクリプトから読めず、管理画面はスクリプトを使わない。運営者の登録を外すか、`ADMIN_SESSION_SECRET` を替えれば、すぐ使えなくなる（D-068） | 今のまま |

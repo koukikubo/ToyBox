@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { exportJWK, generateKeyPair } from "jose";
 import { defineConfig } from "vitest/config";
@@ -19,8 +20,6 @@ const JWKS_URL = "https://auth.test/auth/v1/.well-known/jwks.json";
  * - GET /__test/log：テストから、消した利用者とパスキーを確かめる
  */
 const SUPABASE = "https://supabase.test";
-/** 管理画面のテスト：Cloudflare Access のチームの公開鍵の URL（テストの鍵を返す） */
-const ACCESS_CERTS_URL = "https://team.test/cdn-cgi/access/certs";
 const deletedUsers: string[] = [];
 const deletedPasskeys: string[] = [];
 const PASSKEY_IDS = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
@@ -74,6 +73,41 @@ async function fakeSupabase(request: Request): Promise<Response> {
   return Response.json({ msg: "not found" }, { status: 404 });
 }
 
+/**
+ * 管理画面のテスト：GitHub の代わり（D-068）。
+ * ログインのコードは「メールアドレス~種類~PKCE の challenge」の形で、テストが作る。種類は、
+ * ok、no2fa（2段階認証なし）、unknown2fa（有無が読めない）、unverified（メールアドレスが未確認）、down（API の障害）
+ */
+async function fakeGitHub(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.href === "https://github.com/login/oauth/access_token" && request.method === "POST") {
+    const f = new URLSearchParams(await request.text());
+    const code = f.get("code") ?? "";
+    const challenge = createHash("sha256").update(f.get("code_verifier") ?? "").digest("base64url");
+    const valid =
+      f.get("client_id") === "test-github-client" &&
+      f.get("client_secret") === "test-only-github-secret" &&
+      f.get("redirect_uri") === "https://admin.test/login/callback" &&
+      code.split("~")[2] === challenge;
+    // 本物の GitHub も、違うコードには 200 でエラーを返す
+    return Response.json(valid ? { access_token: code, token_type: "bearer" } : { error: "bad_verification_code" });
+  }
+  const [email, kind] = (request.headers.get("Authorization") ?? "").replace("Bearer ", "").split("~");
+  // 本物の GitHub は User-Agent のない要求を断る
+  if (!email || !request.headers.get("User-Agent")) return Response.json({}, { status: 403 });
+  if (kind === "down") return Response.json({}, { status: 503 });
+  if (url.pathname === "/user") {
+    return Response.json({ login: "someone", ...(kind !== "unknown2fa" && { two_factor_authentication: kind !== "no2fa" }) });
+  }
+  if (url.pathname === "/user/emails") {
+    return Response.json([
+      { email: "other@example.com", verified: true, primary: true },
+      { email, verified: kind !== "unverified", primary: false },
+    ]);
+  }
+  return Response.json({}, { status: 404 });
+}
+
 // テストのファイルごとに呼ばれるため、DB と鍵は1回だけ作って使い回す
 let shared: ReturnType<typeof prepare> | undefined;
 
@@ -107,9 +141,10 @@ export default defineConfig({
             SUPABASE_URL: "https://supabase.test",
             SUPABASE_SECRET_KEY: "test-only-secret-key",
             TERMS_VERSION: "2027-01",
-            // 管理画面（toy-admin）の設定。テストでは同じ鍵で Access のトークンも作る
-            ACCESS_TEAM_DOMAIN: "https://team.test",
-            ACCESS_AUD: "test-access-aud",
+            // 管理画面（toy-admin）の設定
+            GITHUB_CLIENT_ID: "test-github-client",
+            GITHUB_CLIENT_SECRET: "test-only-github-secret",
+            ADMIN_SESSION_SECRET: "test-only-admin-session-secret-0123456789",
             API_ORIGIN: "https://api.test",
             // テストだけで使う：トークンを作るための秘密鍵
             TEST_PRIVATE_JWK: JSON.stringify(privateJwk),
@@ -119,8 +154,10 @@ export default defineConfig({
             TEST_ADMIN_DB: db.urls.admin,
           },
           async outboundService(request: Request) {
-            if (request.url === JWKS_URL || request.url === ACCESS_CERTS_URL) return Response.json({ keys: [publicJwk] });
-            if (new URL(request.url).origin === SUPABASE) return fakeSupabase(request);
+            if (request.url === JWKS_URL) return Response.json({ keys: [publicJwk] });
+            const { origin } = new URL(request.url);
+            if (origin === SUPABASE) return fakeSupabase(request);
+            if (origin === "https://github.com" || origin === "https://api.github.com") return fakeGitHub(request);
             return new Response("外への通信はテストでは使わない", { status: 599 });
           },
         },

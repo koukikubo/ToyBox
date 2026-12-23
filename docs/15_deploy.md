@@ -8,11 +8,11 @@
 |---|---|---|
 | 画面 | `https://toy-web-staging.<アカウント>.workers.dev` | `apps/web` の静的出力 |
 | API | `https://toy-api-staging.<アカウント>.workers.dev` | `apps/api` |
-| 管理画面 | `https://toy-admin-staging.<アカウント>.workers.dev` | `apps/api/src/admin`。Cloudflare Access で守る |
+| 管理画面 | `https://toy-admin-staging.<アカウント>.workers.dev` | `apps/api/src/admin`。GitHub でのログインで守る（D-068） |
 | DB・ログイン | Supabase の試験用のプロジェクト | — |
 | 写真 | Workers KV の名前空間 `toy-images-staging` | — |
 
-**費用**：すべて無料の範囲（0円）。**カードは登録しない**（D-067。写真の置き場は、カードの要らない Workers KV にした）。**Zero Trust**（管理画面の守り）で、使い始めるときにカードの登録を求められたら、作業を止めて、別の守り方を相談する。
+**費用**：すべて無料の範囲（0円）。**カードは登録しない**（D-067。写真の置き場は、カードの要らない Workers KV に、管理画面の守りは GitHub でのログインにした。D-068）。
 
 ---
 
@@ -30,12 +30,12 @@
 
 | もの | 置き場所 |
 |---|---|
-| 秘密ではない値（アドレスの名前、Supabase のプロジェクトの ID、公開してよい鍵、写真の置き場（KV）の ID、Hyperdrive の ID、Access のチーム名・AUD） | Mac の `deploy/staging.local.env`（git に入れない）。公開のたびに、設定ファイルの `REPLACE_…` に入れた写し（`*.rendered.*`）を作って使う |
+| 秘密ではない値（アドレスの名前、Supabase のプロジェクトの ID、公開してよい鍵、写真の置き場（KV）の ID、Hyperdrive の ID、GitHub の OAuth アプリの Client ID） | Mac の `deploy/staging.local.env`（git に入れない）。公開のたびに、設定ファイルの `REPLACE_…` に入れた写し（`*.rendered.*`）を作って使う |
 | DB の接続文字列（パスワード入り） | Mac の**キーチェーン**（名前：`toybox-staging-db-url`）。「キーチェーンアクセス」で見られる |
-| Supabase の secret key、保護者モードの秘密の値 | Cloudflare の秘密の設定だけ（Mac にも残さない） |
+| Supabase の secret key、保護者モードの秘密の値、GitHub の Client secret、管理画面のログインの印の秘密の値 | Cloudflare の秘密の設定だけ（Mac にも残さない） |
 | API 用の DB のロール（toy_api）のパスワード | 作って DB と Hyperdrive に入れるだけ（控えは要らない） |
 
-**管理画面の守り（§5）は、あとからでよい**。設定するまで、管理画面は**だれも入れない**状態で公開される。設定するときは、Zero Trust の画面で §5 の 1〜4 を行ってから、`公開する.command` を押して「いま設定しますか？」に `y` と答え、チーム名と AUD タグを貼り付ける。
+**管理画面の守り（§5）は、あとからでよい**。設定するまで、管理画面は**だれも入れない**状態で公開される。設定するときは、`公開する.command` を押して「いま設定しますか？」に `y` と答え、画面の案内のとおりに GitHub の OAuth アプリを作り、Client ID と Client secret を貼り付ける。
 
 以下の §0〜§5 は、ボタンが中で行っていることの説明（うまくいかないときに見る）。
 
@@ -126,7 +126,7 @@ insert into app.admins (email) values ('管理画面に GitHub でログイン�
    - **つながらないと言われたら**（同じく `--caching-disabled` を付けて。Supabase の無料プランの Direct connection は IPv6 だけのため。10 F-06）：**Session pooler** の文字列で作り直す。ユーザー名は `toy_api.<プロジェクトのID>`、ホストは `aws-0-<地域>.pooler.supabase.com`、ポートは `5432`
    - `--caching-disabled` を必ず付ける。Hyperdrive は最初の設定では読み取りの結果を60秒ためて使い回すため、保存した直後に古い内容が見えてしまう（D-041 でためない決まり）
    - 出てきた ID → `STAGING_HYPERDRIVE_ID`
-4. 値を `deploy/staging.local.env` に書く（`node scripts/deploy-helper.mjs set 名前=値`）。設定ファイルの `REPLACE_…` は変えない（公開のたびに、値を入れた写しを作る）。管理画面の `TEAM_NAME`・`STAGING_ACCESS_AUD` は §5 で決まるので、それまでは書かない（だれも入れない値が入る）
+4. 値を `deploy/staging.local.env` に書く（`node scripts/deploy-helper.mjs set 名前=値`）。設定ファイルの `REPLACE_…` は変えない（公開のたびに、値を入れた写しを作る）。管理画面の `STAGING_GITHUB_CLIENT_ID` は §5 で決まるので、それまでは書かない（だれも入れない値が入る）
 5. **API の秘密を置く**（値は聞かれたときに貼り付ける。画面にもログにも残らない）
 
    ```bash
@@ -151,15 +151,31 @@ bash scripts/deploy-staging.sh
 
 型とテスト →（`STAGING_DB_URL` があれば）DB の変更 → API → 管理画面 → 画面 の順に送り出し、最後に API の `/health` を確かめる。`deploy/staging.local.env` の値が足りないと、何もせずに止まる。
 
-## 5. 管理画面を守る（Cloudflare Access）
+## 5. 管理画面を守る（GitHub でのログイン。D-068）
 
-1. Cloudflare の **Zero Trust** を始める（チーム名を決める → `TEAM_NAME`。無料プランを選ぶ）
-2. **Settings → Authentication** で、ログインの方法に **GitHub** を足す（画面の案内のとおり、GitHub の OAuth アプリを作る）。GitHub の2段階認証を有効にしておく（D-043）
-3. Workers & Pages → `toy-admin-staging` → **Settings → Domains & Routes** → workers.dev の **Enable Cloudflare Access**
-   - 入れてよいメールアドレスを、§2 で `app.admins` に入れたものだけにする
-4. Zero Trust → **Access → Applications** で、できたアプリの **AUD タグ**を控える → `STAGING_ACCESS_AUD`
-5. チーム名と AUD タグを入れて、もう一度送り出す（`公開する.command` を押して、「いま設定しますか？」に `y`）
-6. 確かめる：別のブラウザ（ログインしていない状態）で管理画面を開くと、Cloudflare のログインの画面が出る。ログインすると管理画面のホームが出る
+`公開する.command` を押して「いま設定しますか？」に `y` と答えると、2〜4 を案内つきで行う。
+
+1. 自分の GitHub の**2段階認証**を有効にしておく（有効でないと入れない）
+2. GitHub の **Settings → Developer settings → OAuth Apps → New OAuth App**（https://github.com/settings/applications/new ）で、アプリを作る
+   - Application name：`Toy or Toy admin staging`
+   - Homepage URL：`https://toy-admin-staging.<アカウント>.workers.dev`
+   - Authorization callback URL：`https://toy-admin-staging.<アカウント>.workers.dev/login/callback`
+   - Enable Device Flow は付けない
+3. **Client ID**（公開してよい値）→ `STAGING_GITHUB_CLIENT_ID`
+4. **Generate a new client secret** で出た値と、`openssl rand -base64 48` で作った値を、管理画面の秘密に置く（リポジトリの一番上で `node scripts/deploy-helper.mjs render` をしてから、`apps/api` で）
+
+   ```bash
+   npx wrangler secret put GITHUB_CLIENT_SECRET -c wrangler.admin.staging.rendered.jsonc --env staging
+   ```
+
+   ```bash
+   npx wrangler secret put ADMIN_SESSION_SECRET -c wrangler.admin.staging.rendered.jsonc --env staging
+   ```
+
+5. もう一度送り出す
+6. 確かめる：管理画面を開くと「ログインが必要です」と出る。「GitHub でログイン」を押し、GitHub で許可すると、管理画面のホームが出る。入れるのは、GitHub の**確認済みのメールアドレス**が、§2 で `app.admins` に入れたものと同じ人だけ
+
+**困ったとき**：ログインの印が漏れたかもしれないときは、`ADMIN_SESSION_SECRET` を置き直す（全員ログアウトになる）。
 
 ## 6. 監視を動かす（docs/14_operations.md §1）
 
@@ -195,4 +211,6 @@ GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-s
 - 画面の安全のための設定（`scripts/web-headers.mjs` が作る Content-Security-Policy）で、本物の Supabase へのログインが止められないか（手元では、見本の API で画面が壊れないことだけを確かめた）
 - 定期実行（Cron Triggers）が、無料プランの CPU 時間（10ms）に収まるか（11 §5.6）
 - Supabase のメールのログイン（Email）を切っても、このサービスのログイン（API が作る1回だけのトークン）が動くか。動くなら切る（docs/17_security-review.md R2）
-- `公開する.command` は、この環境（Linux）で、Cloudflare・Mac の部分を「まね」に替えて、はじめから終わりまで通した（DB の変更は本物の PostgreSQL に当てた）。本物の Mac と Cloudflare・Supabase では、まだ動かしていない
+- 管理画面の GitHub でのログインを、本物の GitHub で通すこと（手元では「まね」の GitHub で確かめた。D-068）
+
+確かめたこと（2026-12-24、本物の Mac・Cloudflare・Supabase）：`公開する.command` で、はじめての準備から公開まで通った。API の `/health` が DB につながり、画面が開いた
