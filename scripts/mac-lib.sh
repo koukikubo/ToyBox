@@ -100,7 +100,7 @@ ask_db_url() {
   password="$(ask_secret "DB のパスワード（プロジェクトを作ったときのもの）")"
   url="$(DB_PASSWORD="$password" node "$ROOT/scripts/deploy-helper.mjs" db-url "$pooler")"
   keychain_set "$url"
-  ok "Mac のキーチェーンに置きました（名前：$KEYCHAIN_SERVICE）"
+  ok "Mac のキーチェーンに置きました（名前：${KEYCHAIN_SERVICE}）"
   printf '%s' "$url"
 }
 

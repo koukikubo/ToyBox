@@ -34,7 +34,7 @@ if [ -z "$SUBDOMAIN" ]; then
   node scripts/deploy-helper.mjs set "ACCOUNT_SUBDOMAIN=$SUBDOMAIN"
   ok "アドレスの名前を deploy/staging.local.env に書きました"
 else
-  ok "2/8 アドレスの名前は決まっています（$SUBDOMAIN）"
+  ok "2/8 アドレスの名前は決まっています（${SUBDOMAIN}）"
 fi
 WEB_HOST="toy-web-staging.$SUBDOMAIN.workers.dev"
 
@@ -61,7 +61,7 @@ fi
 
 say "4/8 Supabase の設定（ブラウザで行います）"
 cat >&2 <<EOF
-Supabase のプロジェクト（$REF）の画面で、次の4つを設定してください。すでにしてあれば、そのまま Enter。
+Supabase のプロジェクト（${REF}）の画面で、次の4つを設定してください。すでにしてあれば、そのまま Enter。
 
   ① Authentication → Sign In / Providers
        「Allow new users to sign up」を【切る】
@@ -108,7 +108,7 @@ if [ -z "$(node scripts/deploy-helper.mjs get STAGING_IMAGES_KV_ID)" ]; then
   fi
   [ -n "$KV_ID" ] || die "写真の置き場の ID を読み取れませんでした。Cloudflare の画面の Workers KV で $IMAGES_KV_TITLE を確かめてください"
   node scripts/deploy-helper.mjs set "STAGING_IMAGES_KV_ID=$KV_ID"
-  ok "写真の置き場（$IMAGES_KV_TITLE）の ID を deploy/staging.local.env に書きました"
+  ok "写真の置き場（${IMAGES_KV_TITLE}）の ID を deploy/staging.local.env に書きました"
 else
   ok "6/8 写真の置き場は作ってあります"
 fi
