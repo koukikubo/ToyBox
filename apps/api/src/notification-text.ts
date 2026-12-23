@@ -60,9 +60,9 @@ const TEMPLATES: Record<NotificationTemplate, { title: string; body: string; pat
     body: "交換の期限が近づいています。期限を過ぎると、交換は終わります。アプリで確かめてください。",
     path: (p) => `/parent/exchange/?id=${p.exchangeId}`,
   },
-  child_turned_12: {
+  child_graduated: {
     title: "新しい出品と申し込みができなくなりました",
-    body: "お子さんが12歳になったため、新しい出品と交換の申し込みはできなくなりました。進めている交換は、最後まで続けられます。",
+    body: "お子さんが中学生になったため、新しい出品と交換の申し込みはできなくなりました。進めている交換は、最後まで続けられます。",
     path: () => "/parent/",
   },
   // 通報した家庭や、通報の中身は書かない（D-056）

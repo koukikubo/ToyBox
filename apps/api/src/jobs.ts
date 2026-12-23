@@ -187,7 +187,7 @@ export async function runDaily(db: pg.ClientBase, deps: JobDeps, now: Date) {
     signups: () => cleanSignups(db, deps, now),
     unusedImages: () => deleteUnusedImages(db, deps, now),
     anonymized: () => anonymizeWithdrawn(db, deps, now),
-    childrenTurned12: () => notifyChildrenTurned12(db, now),
+    childrenGraduated: () => notifyChildrenGraduated(db, now),
     // 一時停止から14日たった出品を取り下げる（D-056）
     hiddenListings: () => endExpiredHidden(db, now, JOB_BATCH * 5),
     // 「○/○まで！」の日がすぎた出品を取り下げる（D-059）
@@ -321,21 +321,24 @@ async function anonymizeWithdrawn(db: pg.ClientBase, deps: JobDeps, now: Date) {
 }
 
 /**
- * 子供が12歳になった月に、保護者に知らせる（09 R-02、12 §7）。
- * 月の初めの7日の間に1回だけ送る（日本時間で数える）。
+ * 子供が中学生になった4月に、保護者に知らせる（09 R-02、12 §7、D-065）。
+ * 4月の初めの7日の間に1回だけ送る（日本時間で数える）。
+ * この4月に中学生になるのは、13年前の4月から12年前の3月までに生まれた子供（packages/shared の schoolGrade と同じ数え方）
  */
-async function notifyChildrenTurned12(db: pg.ClientBase, now: Date) {
+async function notifyChildrenGraduated(db: pg.ClientBase, now: Date) {
   const { rows } = await db.query<{ id: string; household_id: string }>(
-    `select c.id, c.household_id from app.child_profiles c join app.households h on h.id = c.household_id
+    `with t as (select ($1::timestamptz at time zone 'Asia/Tokyo') as jst)
+     select c.id, c.household_id from t, app.child_profiles c join app.households h on h.id = c.household_id
       where c.status = 'active' and h.status = 'active' and c.birth_month is not null
-        and c.birth_month + interval '12 years' = date_trunc('month', ($1::timestamptz at time zone 'Asia/Tokyo'))::date
-        and extract(day from ($1::timestamptz at time zone 'Asia/Tokyo')) <= 7
+        and extract(month from t.jst) = 4 and extract(day from t.jst) <= 7
+        and c.birth_month >= make_date(extract(year from t.jst)::int - 13, 4, 1)
+        and c.birth_month < make_date(extract(year from t.jst)::int - 12, 4, 1)
         and not exists (select 1 from app.notification_outbox o
-                         where o.template = 'child_turned_12' and o.payload->>'childId' = c.id::text)
+                         where o.template = 'child_graduated' and o.payload->>'childId' = c.id::text)
       limit $2`,
     [now, JOB_BATCH * 5],
   );
-  for (const c of rows) await notify(db, [c.household_id], "child_turned_12", { childId: c.id }, now);
+  for (const c of rows) await notify(db, [c.household_id], "child_graduated", { childId: c.id }, now);
   return rows.length;
 }
 
