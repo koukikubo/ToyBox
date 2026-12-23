@@ -25,10 +25,12 @@ export type Env = {
 /** 管理画面の Worker（toy-admin）の設定（11 §6、D-055）。wrangler.admin.jsonc */
 export type AdminEnv = {
   HYPERDRIVE: Hyperdrive;
-  /** Cloudflare Access のチームのアドレス（https://<チーム名>.cloudflareaccess.com） */
-  ACCESS_TEAM_DOMAIN: string;
-  /** Cloudflare Access のアプリケーションの AUD タグ（トークンの対象） */
-  ACCESS_AUD: string;
+  /** GitHub の OAuth アプリの Client ID（公開してよい値。D-068）。設定するまでは not-configured */
+  GITHUB_CLIENT_ID: string;
+  /** GitHub の OAuth アプリの Client secret（Workers の秘密の設定だけに置く） */
+  GITHUB_CLIENT_SECRET?: string;
+  /** 管理画面のログインの印（Cookie）の署名に使う秘密の値（同上。替えると全員ログアウトになる） */
+  ADMIN_SESSION_SECRET?: string;
   /** 写真を配る API のアドレス（https://toy-api.<アカウント>.workers.dev） */
   API_ORIGIN: string;
 };

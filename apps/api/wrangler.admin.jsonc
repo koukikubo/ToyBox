@@ -1,5 +1,5 @@
-// 管理画面の Worker の設定（11 §6、D-055）。API とは別の Worker にして、workers.dev のアドレス全体を
-// Cloudflare Access で守る（Workers の設定 → Domains & Routes → workers.dev の「Enable Cloudflare Access」）。
+// 管理画面の Worker の設定（11 §6、D-055、D-068）。API とは別の Worker にして、GitHub でのログインで守る。
+// GITHUB_CLIENT_SECRET、ADMIN_SESSION_SECRET は秘密の設定（wrangler secret put）だけに置く。ここには書かない
 // 公開：npx wrangler deploy -c wrangler.admin.jsonc
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -9,12 +9,11 @@
   "compatibility_flags": ["nodejs_compat"],
   // API と同じ DB（同じ Hyperdrive）を使う
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
-  // プレビュー用のアドレスは作らない（Access をかけ忘れないように）
+  // プレビュー用のアドレスは作らない（ログインの戻り先を1つにするため）
   "preview_urls": false,
   "vars": {
-    // Access を有効にしたら、Zero Trust の画面に出るチームのアドレスと AUD タグに置き換える
-    "ACCESS_TEAM_DOMAIN": "https://example.cloudflareaccess.com",
-    "ACCESS_AUD": "replace-with-access-aud-tag",
+    // GitHub の OAuth アプリの Client ID（公開してよい値）。not-configured の間は、だれも入れない
+    "GITHUB_CLIENT_ID": "not-configured",
     // 写真を配る API のアドレス（https://toy-api.<アカウント>.workers.dev）
     "API_ORIGIN": "https://toy-api.example.workers.dev"
   },
@@ -25,8 +24,7 @@
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_STAGING_HYPERDRIVE_ID" }],
       "preview_urls": false,
       "vars": {
-        "ACCESS_TEAM_DOMAIN": "https://REPLACE_TEAM_NAME.cloudflareaccess.com",
-        "ACCESS_AUD": "REPLACE_STAGING_ACCESS_AUD",
+        "GITHUB_CLIENT_ID": "REPLACE_STAGING_GITHUB_CLIENT_ID",
         "API_ORIGIN": "https://toy-api-staging.REPLACE_ACCOUNT_SUBDOMAIN.workers.dev"
       }
     }

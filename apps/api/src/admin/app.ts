@@ -1,4 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { html } from "hono/html";
@@ -17,7 +18,7 @@ import {
   type ReportCategory,
 } from "@toy/shared";
 import type { AdminEnv } from "../env";
-import { verifyAccessJwt } from "./access";
+import { authorizeUrl, confirmGitHub, loginReady, randomToken, SESSION_HOURS, signSession, verifySession } from "./github-login";
 import { actionForm, at, layout, short, type Html } from "./html";
 import {
   AdminRefusal,
@@ -39,12 +40,12 @@ import {
 
 /**
  * 管理画面（11 §6、12 §3.4、FR-080〜087、D-055）。API とは別の Worker（toy-admin）で動かす。
- * - 入口は Cloudflare Access が守る（GitHub でログイン）。ここでも Access のトークンを確かめ、
- *   app.admins に登録されたメールアドレスの人だけを通す（2重の確認）
+ * - 入口は GitHub でのログイン（2段階認証が必須。D-068、github-login.ts）。
+ *   app.admins に登録されたメールアドレスの人だけを通し、登録は要求ごとに確かめ直す（外せばすぐ入れなくなる）
  * - 操作はフォームの POST。Origin を確かめる（CSRF）。スクリプトは使わない
  * - 操作と、家庭・交換・通報の詳細を見たことは、監査ログに残す（NFR-PR-06）
  */
-type Vars = { db: pg.Client; now: Date; admin: AdminCtx };
+type Vars = { db: pg.Client; now: Date; adminId: string; admin: AdminCtx };
 type AEnv = { Bindings: AdminEnv; Variables: Vars };
 type C = Context<AEnv>;
 
@@ -76,10 +77,20 @@ export function createAdminApp() {
         frameAncestors: ["'none'"],
         baseUri: ["'none'"],
       },
-      referrerPolicy: "no-referrer",
+      // no-referrer にすると、フォームの送信の Origin が null になり、csrf の確かめで断られるブラウザがある
+      referrerPolicy: "same-origin",
     }),
   );
   app.use(csrf());
+  app.get("/login", loginPage);
+  app.get("/login/github", startLogin);
+  app.get("/login/callback", finishLogin);
+  app.post("/logout", (c) => {
+    deleteCookie(c, SESSION_COOKIE, { prefix: "host" });
+    return c.redirect("/login", 303);
+  });
+  // ログインしていない人の要求では、DB につながない
+  app.use(requireSession);
   app.use(withDb);
   app.use(requireAdmin);
 
@@ -113,26 +124,90 @@ export function createAdminApp() {
   return app;
 }
 
+const SESSION_COOKIE = "admin_session";
+const LOGIN_COOKIE = "admin_login";
+/** Cookie の共通の設定。名前に __Host- を付け、ほかのアドレスから書けないようにする */
+const COOKIE = { prefix: "host", path: "/", secure: true, httpOnly: true, sameSite: "Lax" } as const;
+
+const signedOutPage = (title: string, body: Html, err?: string) => layout(title, body, err ? { err } : undefined, true);
+const LOGIN_LINK = html`<p><a href="/login/github">GitHub でログイン</a></p><p class="note">2段階認証を有効にした、登録済みの運営者だけが使えます。</p>`;
+
+function loginPage(c: C) {
+  if (!loginReady(c.env)) return c.html(signedOutPage("まだ使えません", html`<p>ログインの設定が済んでいません（docs/15_deploy.md §5）。</p>`), 503);
+  return c.html(signedOutPage("ログイン", LOGIN_LINK));
+}
+
+const callbackUrl = (c: C) => new URL("/login/callback", c.req.url).toString();
+
+/** GitHub へ送る。state と PKCE の値は、戻ってくるまで Cookie に置く（10分） */
+async function startLogin(c: C) {
+  if (!loginReady(c.env)) return c.redirect("/login");
+  const state = randomToken();
+  const verifier = randomToken();
+  setCookie(c, LOGIN_COOKIE, `${state}.${verifier}`, { ...COOKIE, maxAge: 600 });
+  return c.redirect(await authorizeUrl(c.env, callbackUrl(c), state, verifier));
+}
+
+/** GitHub から戻ったところ。本人・2段階認証・運営者の登録を確かめてから、ログインの印を渡す */
+async function finishLogin(c: C) {
+  if (!loginReady(c.env)) return c.redirect("/login");
+  const [state, verifier] = (getCookie(c, LOGIN_COOKIE, "host") ?? "").split(".");
+  // 1回だけ使える
+  deleteCookie(c, LOGIN_COOKIE, { prefix: "host" });
+  const code = c.req.query("code");
+  if (!state || !verifier || !code || c.req.query("state") !== state) {
+    return c.html(signedOutPage("ログインできませんでした", LOGIN_LINK, "もう一度、最初からログインしてください。"), 400);
+  }
+  const login = await confirmGitHub(c.env, code, callbackUrl(c), verifier);
+  if (!login.ok) {
+    return login.reason === "two_factor"
+      ? c.html(signedOutPage("使えません", LOGIN_LINK, "GitHub の2段階認証を有効にしてから、ログインしてください。"), 403)
+      : c.html(signedOutPage("ログインできませんでした", LOGIN_LINK, "GitHub で確かめられませんでした。もう一度ためしてください。"), 502);
+  }
+  return connectDb(c, async (db) => {
+    const { rows } = await db.query<{ id: string }>(
+      "select id from app.admins where lower(email) = any($1::text[]) order by created_at, id limit 1",
+      [login.emails],
+    );
+    if (!rows[0]) return c.html(signedOutPage("使えません", html`<p>運営者として登録されていません。</p>`), 403);
+    const now = new Date();
+    await audit({ db, adminId: rows[0].id, now }, "admin.login", null);
+    setCookie(c, SESSION_COOKIE, await signSession(c.env, rows[0].id, now), { ...COOKIE, maxAge: SESSION_HOURS * 3600 });
+    return c.redirect("/", 303);
+  });
+}
+
 /** 要求ごとに DB に1本つなぎ、終わったら閉じる（API と同じ。Hyperdrive がプールする） */
-const withDb: MiddlewareHandler<AEnv> = async (c, next) => {
+async function connectDb<T>(c: C, fn: (db: pg.Client) => Promise<T>): Promise<T> {
   const db = new pg.Client({ connectionString: c.env.HYPERDRIVE.connectionString });
   await db.connect();
-  c.set("db", db);
-  c.set("now", new Date());
   try {
-    await next();
+    return await fn(db);
   } finally {
     db.on("error", () => {});
     c.executionCtx.waitUntil(db.end());
   }
+}
+
+/** ログインの印（Cookie）を確かめる（FR-087、D-068） */
+const requireSession: MiddlewareHandler<AEnv> = async (c, next) => {
+  const adminId = await verifySession(c.env, getCookie(c, SESSION_COOKIE, "host"));
+  if (!adminId) return c.html(signedOutPage("ログインが必要です", LOGIN_LINK), 401);
+  c.set("adminId", adminId);
+  return next();
 };
 
-/** Access のトークンを確かめ、運営者として登録された人か確かめる（FR-087） */
+const withDb: MiddlewareHandler<AEnv> = (c, next) =>
+  connectDb(c, async (db) => {
+    c.set("db", db);
+    c.set("now", new Date());
+    await next();
+  });
+
+/** いまも運営者として登録されているか、要求ごとに確かめる（FR-087） */
 const requireAdmin: MiddlewareHandler<AEnv> = async (c, next) => {
-  const email = await verifyAccessJwt(c.env, c.req.header("Cf-Access-Jwt-Assertion"));
-  if (!email) return c.html(layout("ログインが必要です", html`<p>Cloudflare Access でログインしてください。</p>`), 401);
-  const { rows } = await c.var.db.query<{ id: string }>("select id from app.admins where lower(email) = lower($1)", [email]);
-  if (!rows[0]) return c.html(layout("使えません", html`<p>運営者として登録されていません。</p>`), 403);
+  const { rows } = await c.var.db.query<{ id: string }>("select id from app.admins where id = $1", [c.var.adminId]);
+  if (!rows[0]) return c.html(signedOutPage("使えません", html`<p>運営者として登録されていません。</p>`), 403);
   c.set("admin", { db: c.var.db, adminId: rows[0].id, now: c.var.now });
   return next();
 };

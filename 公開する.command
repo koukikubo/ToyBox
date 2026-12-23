@@ -64,16 +64,23 @@ if node scripts/deploy-helper.mjs needs-setup; then
   bash scripts/setup-staging.sh
 fi
 
-# 管理画面の守り（Cloudflare Access）。まだなら、管理画面はだれも入れないまま公開する
-if node scripts/deploy-helper.mjs access-pending; then
-  say "管理画面の守り（Cloudflare Access）がまだです"
+# 管理画面のログイン（GitHub。D-068）。まだなら、管理画面はだれも入れないまま公開する
+if node scripts/deploy-helper.mjs admin-pending; then
+  say "管理画面のログイン（GitHub）の設定がまだです"
   echo "管理画面は、設定するまで、だれも入れない状態で公開します（あとで設定してかまいません）。" >&2
   if yes_no "いま設定しますか？（手順は docs/15_deploy.md §5）"; then
-    open_url "https://one.dash.cloudflare.com/"
-    TEAM="$(ask "Zero Trust のチーム名（○○○.cloudflareaccess.com の ○○○）" team)"
-    AUD="$(ask "Access のアプリの AUD タグ" aud)"
-    node scripts/deploy-helper.mjs set "TEAM_NAME=$TEAM" "STAGING_ACCESS_AUD=$AUD"
-    ok "管理画面の守りの値を、deploy/staging.local.env に書きました"
+    ADMIN_ORIGIN="https://toy-admin-staging.$(node scripts/deploy-helper.mjs get ACCOUNT_SUBDOMAIN).workers.dev"
+    cat >&2 <<EOF
+ブラウザで GitHub の「OAuth アプリを作る」画面を開きます。次のとおりに入れて「Register application」を押してください：
+  ・Application name：Toy or Toy admin staging
+  ・Homepage URL：${ADMIN_ORIGIN}
+  ・Authorization callback URL：${ADMIN_ORIGIN}/login/callback
+  ・「Enable Device Flow」は付けない
+EOF
+    open_url "https://github.com/settings/applications/new"
+    CLIENT_ID="$(ask "できたアプリの画面の Client ID" github)"
+    node scripts/deploy-helper.mjs set "STAGING_GITHUB_CLIENT_ID=$CLIENT_ID"
+    ok "Client ID を、deploy/staging.local.env に書きました"
   fi
 fi
 
@@ -81,6 +88,7 @@ fi
 # API の秘密が置かれているか（はじめての準備が途中で止まっていても、ここで足りないものを置く）
 node scripts/deploy-helper.mjs render
 ensure_api_secrets
+if ! node scripts/deploy-helper.mjs admin-pending; then ensure_admin_secrets; fi
 DB_URL="$(keychain_get)"
 if [ -z "$DB_URL" ]; then DB_URL="$(ask_db_url)"; fi
 STAGING_DB_URL="$DB_URL" bash scripts/deploy-staging.sh

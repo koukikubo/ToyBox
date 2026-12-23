@@ -32,11 +32,14 @@ button{padding:6px 14px;cursor:pointer}button.danger{background:#b3261e;color:#f
 img.thumb{width:120px;height:120px;object-fit:cover;border:1px solid #ccc;margin-right:6px}
 `;
 
-export function layout(title: string, body: Html | Html[], flash?: { ok?: string; err?: string }) {
+/** signedOut：ログインの前の画面（メニューとログアウトを出さない） */
+export function layout(title: string, body: Html | Html[], flash?: { ok?: string; err?: string }, signedOut = false) {
   return html`<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="robots" content="noindex">
 <title>${title} - 管理</title><style>${raw(STYLE)}</style></head>
-<body><header><b>Toy or Toy 管理</b>${NAV.map(([href, label]) => html`<a href="${href}">${label}</a>`)}</header>
+<body><header><b>Toy or Toy 管理</b>${signedOut
+    ? ""
+    : html`${NAV.map(([href, label]) => html`<a href="${href}">${label}</a>`)}<form method="post" action="/logout"><button type="submit">ログアウト</button></form>`}</header>
 <main><h1>${title}</h1>
 ${flash?.ok ? html`<p class="ok">${flash.ok}</p>` : ""}${flash?.err ? html`<p class="err">${flash.err}</p>` : ""}
 ${body}</main></body></html>`;

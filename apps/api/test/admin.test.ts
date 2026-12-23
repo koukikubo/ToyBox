@@ -1,36 +1,20 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
-import { SignJWT, generateKeyPair, importJWK, type JWK } from "jose";
+import { SignJWT } from "jose";
 import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { createAdminApp } from "../src/admin/app";
+import { signSession } from "../src/admin/github-login";
 import type { AdminEnv } from "../src/env";
 import { admin, call, enterParentMode, errorCode, fixtures, newFamily, testEnv, type TestFamily } from "./support";
 
 /**
- * 管理画面（11 §6、FR-080〜087、D-055）。Access のトークンの確認、運営の操作、監査ログ。
+ * 管理画面（11 §6、FR-080〜087、D-055、D-068）。GitHub でのログイン、運営の操作、監査ログ。
  * 管理画面は API とは別の Worker なので、アプリを直接呼ぶ。
  */
 
 const ORIGIN = "https://admin.test";
 const adminApp = createAdminApp();
 const env = testEnv as unknown as AdminEnv;
-
-type AccessOptions = { email?: string; aud?: string; forged?: boolean };
-
-async function accessToken(opts: AccessOptions = {}) {
-  const now = Math.floor(Date.now() / 1000);
-  const key = opts.forged
-    ? (await generateKeyPair("ES256")).privateKey
-    : await importJWK(JSON.parse(testEnv.TEST_PRIVATE_JWK) as JWK, "ES256");
-  return new SignJWT({ email: opts.email ?? "ops@example.com", type: "app" })
-    .setProtectedHeader({ alg: "ES256", kid: "test" })
-    .setIssuer("https://team.test")
-    .setAudience(opts.aud ?? "test-access-aud")
-    .setSubject(crypto.randomUUID())
-    .setIssuedAt(now)
-    .setExpirationTime(now + 3600)
-    .sign(key);
-}
 
 let adminId: string | undefined;
 async function ensureAdmin() {
@@ -44,13 +28,14 @@ async function ensureAdmin() {
   return adminId;
 }
 
-type Opts = { form?: Record<string, string>; token?: string | null; origin?: string | null };
+type Opts = { form?: Record<string, string>; token?: string | null; origin?: string | null; cookie?: string; env?: AdminEnv };
 
 async function adminCall(path: string, opts: Opts = {}) {
   await ensureAdmin();
   const headers = new Headers();
-  const token = opts.token === undefined ? await accessToken() : opts.token;
-  if (token) headers.set("Cf-Access-Jwt-Assertion", token);
+  const token = opts.token === undefined ? await signSession(env, await ensureAdmin()) : opts.token;
+  const cookies = [...(token ? [`__Host-admin_session=${token}`] : []), ...(opts.cookie ? [opts.cookie] : [])];
+  if (cookies.length > 0) headers.set("Cookie", cookies.join("; "));
   let body: URLSearchParams | undefined;
   if (opts.form) {
     body = new URLSearchParams(opts.form);
@@ -58,7 +43,7 @@ async function adminCall(path: string, opts: Opts = {}) {
     if (opts.origin !== null) headers.set("Origin", opts.origin ?? ORIGIN);
   }
   const ctx = createExecutionContext();
-  const res = await adminApp.fetch(new Request(`${ORIGIN}${path}`, { method: opts.form ? "POST" : "GET", headers, body }), env, ctx);
+  const res = await adminApp.fetch(new Request(`${ORIGIN}${path}`, { method: opts.form ? "POST" : "GET", headers, body }), opts.env ?? env, ctx);
   await waitOnExecutionContext(ctx);
   return res;
 }
@@ -143,14 +128,36 @@ async function audits(action: string, targetId: string) {
 // ---------------------------------------------------------------
 
 describe("入口の確認（FR-087）", () => {
-  it("Access のトークンがない・偽物・対象が違うなら 401、運営者でなければ 403", async () => {
-    expect((await adminCall("/", { token: null })).status).toBe(401);
-    expect((await adminCall("/", { token: await accessToken({ forged: true }) })).status).toBe(401);
-    expect((await adminCall("/", { token: await accessToken({ aud: "other-app" }) })).status).toBe(401);
-    expect((await adminCall("/", { token: await accessToken({ email: "someone@example.com" }) })).status).toBe(403);
+  it("ログインの印がない・偽物・期限切れ・用途が違うなら 401、運営者でなければ 403", async () => {
+    const id = await ensureAdmin();
+    const none = await adminCall("/", { token: null });
+    expect(none.status).toBe(401);
+    // ログインの前の画面には、メニューを出さない
+    expect(await none.text()).not.toContain("/reports");
+    expect((await adminCall("/", { token: await signSession({ ...env, ADMIN_SESSION_SECRET: "x".repeat(40) }, id) })).status).toBe(401);
+    // 8時間の境界
+    const at = (minutes: number) => signSession(env, id, new Date(Date.now() - minutes * 60_000));
+    expect((await adminCall("/", { token: await at(8 * 60 + 1) })).status).toBe(401);
+    expect((await adminCall("/", { token: await at(8 * 60 - 1) })).status).toBe(200);
+    const otherUse = await new SignJWT()
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(id)
+      .setAudience("other")
+      .setExpirationTime("1h")
+      .sign(new TextEncoder().encode(env.ADMIN_SESSION_SECRET));
+    expect((await adminCall("/", { token: otherUse })).status).toBe(401);
+    expect((await adminCall("/", { token: await signSession(env, crypto.randomUUID()) })).status).toBe(403);
     const ok = await adminCall("/");
     expect(ok.status).toBe(200);
     expect(ok.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+  });
+
+  it("運営者の登録を外すと、ログイン中でもすぐ入れなくなる", async () => {
+    const r = await one<{ id: string }>("insert into app.admins (email) values ('leaving@example.com') returning id", []);
+    const token = await signSession(env, r.id);
+    expect((await adminCall("/", { token })).status).toBe(200);
+    await (await db()).query("delete from app.admins where id = $1", [r.id]);
+    expect((await adminCall("/", { token })).status).toBe(403);
   });
 
   it("よそのページからのフォームの送信は受け付けない（CSRF）", async () => {
@@ -166,6 +173,97 @@ describe("入口の確認（FR-087）", () => {
     const body = await (await adminCall(`/households/${f.householdId}`)).text();
     expect(body).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(await audits("admin.view_household", f.householdId)).toBe(1);
+  });
+});
+
+describe("GitHub でのログイン（D-068）", () => {
+  /** ログインを始め、GitHub に送る値と、戻りに要る Cookie を取り出す */
+  async function start() {
+    const res = await adminCall("/login/github", { token: null });
+    expect(res.status).toBe(302);
+    const to = new URL(res.headers.get("Location")!);
+    const set = res.headers.get("Set-Cookie")!;
+    return { to, set, cookie: set.split(";")[0], state: to.searchParams.get("state")!, challenge: to.searchParams.get("code_challenge")! };
+  }
+  async function finish(email: string, kind = "ok") {
+    const s = await start();
+    return adminCall(`/login/callback?${new URLSearchParams({ code: `${email}~${kind}~${s.challenge}`, state: s.state })}`, {
+      token: null,
+      cookie: s.cookie,
+    });
+  }
+  const session = (res: Response) => res.headers.getSetCookie().find((v) => v.startsWith("__Host-admin_session="));
+
+  it("GitHub へ送るとき、読むだけの範囲・state・PKCE を付け、Cookie はスクリプトから読めない", async () => {
+    const { to, set, state, challenge } = await start();
+    expect(to.origin + to.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(Object.fromEntries(to.searchParams)).toMatchObject({
+      client_id: "test-github-client",
+      redirect_uri: `${ORIGIN}/login/callback`,
+      scope: "read:user user:email",
+      code_challenge_method: "S256",
+    });
+    expect(state.length).toBeGreaterThanOrEqual(43);
+    expect(challenge).toHaveLength(43);
+    expect(set).toMatch(/^__Host-admin_login=.*HttpOnly.*Secure.*SameSite=Lax/);
+    expect((await start()).state).not.toBe(state);
+  });
+
+  it("登録済みの運営者はログインでき、記録が残る。渡された印で管理画面に入れる", async () => {
+    const id = await ensureAdmin();
+    const count = async () =>
+      (await one<{ n: number }>("select count(*)::int as n from app.audit_events where action = 'admin.login' and actor_id = $1", [id])).n;
+    const before = await count();
+    const res = await finish("OPS@example.com");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("Location")).toBe("/");
+    expect(session(res)).toMatch(/HttpOnly.*Secure.*SameSite=Lax/);
+    expect(await count()).toBe(before + 1);
+    const token = session(res)!.split(";")[0].split("=")[1];
+    expect((await adminCall("/", { token })).status).toBe(200);
+  });
+
+  it.each([
+    ["運営者でない", "someone@example.com", "ok", 403],
+    ["2段階認証がない", "ops@example.com", "no2fa", 403],
+    ["2段階認証の有無が読めない", "ops@example.com", "unknown2fa", 403],
+    ["メールアドレスが未確認", "ops@example.com", "unverified", 403],
+    ["GitHub の障害", "ops@example.com", "down", 502],
+  ])("%s なら入れない", async (_, email, kind, status) => {
+    const res = await finish(email, kind);
+    expect(res.status).toBe(status);
+    expect(session(res)).toBeUndefined();
+  });
+
+  it("state が違う・Cookie がない・別のログインのコードなら入れない（よそから始められたログイン）", async () => {
+    const mine = await start();
+    const other = await start();
+    const back = (code: string, state: string, cookie?: string) =>
+      adminCall(`/login/callback?${new URLSearchParams({ code, state })}`, { token: null, cookie });
+    const good = `ops@example.com~ok~${mine.challenge}`;
+    expect((await back(good, other.state, mine.cookie)).status).toBe(400);
+    expect((await back(good, mine.state)).status).toBe(400);
+    // 横取りしたコードを、自分のログインで使おうとする（PKCE で断られる）
+    const stolen = await back(good, other.state, other.cookie);
+    expect(stolen.status).toBe(502);
+    expect(session(stolen)).toBeUndefined();
+  });
+
+  it("設定が済むまでは、だれも入れない", async () => {
+    const id = await ensureAdmin();
+    for (const change of [{ GITHUB_CLIENT_ID: "not-configured" }, { GITHUB_CLIENT_SECRET: undefined }, { ADMIN_SESSION_SECRET: undefined }]) {
+      const e = { ...env, ...change };
+      expect((await adminCall("/login", { token: null, env: e })).status).toBe(503);
+      expect((await adminCall("/login/github", { token: null, env: e })).headers.get("Location")).toBe("/login");
+      expect((await adminCall("/", { token: await signSession(env, id), env: e })).status).toBe(401);
+    }
+  });
+
+  it("ログアウトすると、印を消してログインの画面に戻る。よそのページからはログアウトさせられない", async () => {
+    const res = await adminCall("/logout", { form: {} });
+    expect(res.status).toBe(303);
+    expect(session(res)).toContain("Max-Age=0");
+    expect((await adminCall("/logout", { form: {}, origin: "https://evil.test" })).status).toBe(403);
   });
 });
 
