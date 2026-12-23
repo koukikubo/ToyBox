@@ -8,6 +8,7 @@
 // 秘密は引数に取らない（ほかのプログラムから見えるため）。必要なものは環境変数で受け取る。
 //
 //   node scripts/deploy-helper.mjs check KIND VALUE   値の形を確かめる（だめなら理由を出して 1 で終わる）
+//   node scripts/deploy-helper.mjs pooler-host POOLER  Session pooler の文字列か確かめ、ホスト名を出す
 //   node scripts/deploy-helper.mjs db-url POOLER       DB_PASSWORD を入れた接続文字列を出す
 //   node scripts/deploy-helper.mjs set NAME=VALUE ...  deploy/staging.local.env に値を書く
 //   node scripts/deploy-helper.mjs get NAME            deploy/staging.local.env の値を出す（なければ空）
@@ -86,21 +87,30 @@ function writeLocal(values) {
   writeFileSync(LOCAL, `${lines.join("\n")}\n`);
 }
 
+/** Supabase の Session pooler の文字列か確かめる */
+function pooler(text) {
+  let url;
+  try {
+    url = new URL((text ?? "").trim());
+  } catch {
+    fail("接続文字列の形ではありません。Supabase の Connect → Session pooler の文字列を、そのまま貼り付けてください");
+  }
+  if (!/^postgres(ql)?:$/.test(url.protocol) || !url.hostname.endsWith(".pooler.supabase.com")) {
+    fail("Session pooler の文字列ではありません（ホストが ○○.pooler.supabase.com のもの）");
+  }
+  return url;
+}
+
 const [cmd, ...args] = process.argv.slice(2);
 switch (cmd) {
   case "check":
     check(args[0], args[1]);
     break;
+  case "pooler-host":
+    console.log(pooler(args[0]).hostname);
+    break;
   case "db-url": {
-    let url;
-    try {
-      url = new URL((args[0] ?? "").trim());
-    } catch {
-      fail("接続文字列の形ではありません。Supabase の Connect → Session pooler の文字列を、そのまま貼り付けてください");
-    }
-    if (!/^postgres(ql)?:$/.test(url.protocol) || !url.hostname.endsWith(".pooler.supabase.com")) {
-      fail("Session pooler の文字列ではありません（ホストが ○○.pooler.supabase.com のもの）");
-    }
+    const url = pooler(args[0]);
     const password = process.env.DB_PASSWORD;
     if (!password) fail("DB のパスワードがありません");
     url.password = encodeURIComponent(password);

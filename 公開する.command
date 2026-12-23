@@ -78,6 +78,9 @@ if node scripts/deploy-helper.mjs access-pending; then
 fi
 
 # ---- 3. 送り出す ----
+# API の秘密が置かれているか（はじめての準備が途中で止まっていても、ここで足りないものを置く）
+node scripts/deploy-helper.mjs render
+ensure_api_secrets
 DB_URL="$(keychain_get)"
 if [ -z "$DB_URL" ]; then DB_URL="$(ask_db_url)"; fi
 STAGING_DB_URL="$DB_URL" bash scripts/deploy-staging.sh

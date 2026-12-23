@@ -107,3 +107,26 @@ db_sql() {
   rm -rf "$dir"
   return $rc
 }
+
+# API の秘密（SUPABASE_SECRET_KEY、PARENT_MODE_SECRET）が Cloudflare に置かれているか確かめ、無ければ置く。
+# はじめての準備が途中で止まったときのため、公開のたびに確かめる（呼ぶ前に deploy-helper.mjs の render を済ませる）
+ensure_api_secrets() {
+  local config="wrangler.staging.rendered.jsonc" secrets secret_key
+  if ! secrets="$(cd "$ROOT/apps/api" && "$WRANGLER" secret list -c "$config" --env staging --format json 2>/dev/null)"; then
+    # 秘密を置くには、API が一度送り出されている必要がある
+    (cd "$ROOT/apps/api" && "$WRANGLER" deploy -c "$config" --env staging >/dev/null)
+    secrets="$(cd "$ROOT/apps/api" && "$WRANGLER" secret list -c "$config" --env staging --format json)"
+  fi
+  if ! printf '%s' "$secrets" | grep -q '"SUPABASE_SECRET_KEY"'; then
+    echo "Supabase の「Project Settings」→「API Keys」の Secret keys を開いてください。" >&2
+    secret_key="$(ask_secret "sb_secret_ で始まる鍵を貼り付けてください" secret)"
+    printf '%s' "$secret_key" | (cd "$ROOT/apps/api" && "$WRANGLER" secret put SUPABASE_SECRET_KEY -c "$config" --env staging >/dev/null)
+    secret_key=""
+    ok "SUPABASE_SECRET_KEY を置きました"
+  fi
+  if ! printf '%s' "$secrets" | grep -q '"PARENT_MODE_SECRET"'; then
+    # 控えは要らない（替えると、保護者モードの PIN の入れ直しが要るだけ）
+    openssl rand -base64 48 | tr -d '\n' | (cd "$ROOT/apps/api" && "$WRANGLER" secret put PARENT_MODE_SECRET -c "$config" --env staging >/dev/null)
+    ok "PARENT_MODE_SECRET を作って置きました"
+  fi
+}

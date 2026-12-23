@@ -146,21 +146,6 @@ fi
 say "8/8 API の秘密を Cloudflare に置きます"
 # 値を入れた設定ファイルの写しを作る（管理画面の守り（Access）は、あとで設定する。それまでは、管理画面はだれも入れない）
 node scripts/deploy-helper.mjs render
-API_CONFIG="wrangler.staging.rendered.jsonc"
-# 秘密を置くには、API が一度送り出されている必要がある
-(cd apps/api && "$WRANGLER" deploy -c "$API_CONFIG" --env staging >/dev/null)
-SECRETS="$(cd apps/api && "$WRANGLER" secret list -c "$API_CONFIG" --env staging --format json 2>/dev/null || echo "[]")"
-if ! printf '%s' "$SECRETS" | grep -q '"SUPABASE_SECRET_KEY"'; then
-  echo "Supabase の「Project Settings」→「API Keys」の Secret keys を開いてください。" >&2
-  SECRET_KEY="$(ask_secret "sb_secret_ で始まる鍵を貼り付けてください" secret)"
-  printf '%s' "$SECRET_KEY" | (cd apps/api && "$WRANGLER" secret put SUPABASE_SECRET_KEY -c "$API_CONFIG" --env staging >/dev/null)
-  SECRET_KEY=""
-  ok "SUPABASE_SECRET_KEY を置きました"
-fi
-if ! printf '%s' "$SECRETS" | grep -q '"PARENT_MODE_SECRET"'; then
-  # 控えは要らない（替えると、保護者モードの PIN の入れ直しが要るだけ）
-  openssl rand -base64 48 | tr -d '\n' | (cd apps/api && "$WRANGLER" secret put PARENT_MODE_SECRET -c "$API_CONFIG" --env staging >/dev/null)
-  ok "PARENT_MODE_SECRET を作って置きました"
-fi
+ensure_api_secrets
 
 ok "試験用の環境の準備ができました"
