@@ -19,8 +19,8 @@
   // 回数の制限（11 §8 の「それ以外」、D-062）：ログインした利用者ごとに1分に120回まで。
   // Workers の Rate Limiting の機能。数えるのは Cloudflare の拠点ごとで、おおよその数（厳密に数えるものは DB で数える）
   "ratelimits": [{ "name": "REQUEST_LIMITER", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
-  // 写真の置き場（11 §7）。検証環境・本番のバケットを作ったら、その名前に置き換える
-  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "toy-images" }],
+  // 写真の置き場（11 §7、D-067）。Workers KV。検証環境・本番の名前空間を作ったら、その ID に置き換える
+  "kv_namespaces": [{ "binding": "IMAGES", "id": "00000000000000000000000000000000" }],
   "vars": {
     // 検証環境・本番の Supabase のプロジェクトに置き換える
     "AUTH_ISSUER": "https://example.supabase.co/auth/v1",
@@ -40,7 +40,7 @@
     "staging": {
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_STAGING_HYPERDRIVE_ID" }],
       "triggers": { "crons": ["*/15 * * * *", "17 18 * * *"] },
-      "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "toy-images-staging" }],
+      "kv_namespaces": [{ "binding": "IMAGES", "id": "REPLACE_STAGING_IMAGES_KV_ID" }],
       // 回数の制限（D-062）。環境ごとに書く必要がある（上の設定は引き継がれない）。namespace_id は本番と分ける
       "ratelimits": [{ "name": "REQUEST_LIMITER", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }],
       "preview_urls": false,

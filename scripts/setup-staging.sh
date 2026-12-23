@@ -94,17 +94,23 @@ ADMIN_EMAIL="$(ask "メールアドレス" email)"
 db_sql "$DB_URL" "insert into app.admins (email) values ('$ADMIN_EMAIL') on conflict ((lower(email))) do nothing;"
 ok "試験の地域と、管理画面に入れる人を入れました"
 
-# ---- 6. 写真の置き場（R2） ----
-say "6/8 写真の置き場（R2）"
-if "$WRANGLER" r2 bucket list 2>/dev/null | grep -q "toy-images-staging"; then
-  ok "toy-images-staging はあります"
+# ---- 6. 写真の置き場（Workers KV。カードの登録は要らない。D-067） ----
+if [ -z "$(node scripts/deploy-helper.mjs get STAGING_IMAGES_KV_ID)" ]; then
+  say "6/8 写真の置き場（Workers KV）"
+  # 前に作ったものがあれば、それを使う（途中で止まったときのため）
+  KV_ID="$(images_kv_id)"
+  if [ -z "$KV_ID" ]; then
+    # 設定ファイルの無い場所で作る（wrangler が設定ファイルを書き換えようとして、質問してくるのを避ける）
+    TMP="$(mktemp -d)"
+    (cd "$TMP" && "$WRANGLER" kv namespace create "$IMAGES_KV_TITLE" >/dev/null)
+    rm -rf "$TMP"
+    KV_ID="$(images_kv_id)"
+  fi
+  [ -n "$KV_ID" ] || die "写真の置き場の ID を読み取れませんでした。Cloudflare の画面の Workers KV で $IMAGES_KV_TITLE を確かめてください"
+  node scripts/deploy-helper.mjs set "STAGING_IMAGES_KV_ID=$KV_ID"
+  ok "写真の置き場（$IMAGES_KV_TITLE）の ID を deploy/staging.local.env に書きました"
 else
-  echo "R2 を使うのがはじめてなら、Cloudflare の画面で R2 を有効にする必要があります（カードの登録を求められることがあります。無料の範囲なら請求はありません）。" >&2
-  until "$WRANGLER" r2 bucket create toy-images-staging; do
-    open_url "https://dash.cloudflare.com/?to=/:account/r2/overview"
-    pause "R2 を有効にしたら Enter を押してください（もう一度作ります）"
-  done
-  ok "toy-images-staging を作りました（公開のアクセスは有効にしません。写真は API から配ります）"
+  ok "6/8 写真の置き場は作ってあります"
 fi
 
 # ---- 7. DB のつなぎ口（Hyperdrive） ----

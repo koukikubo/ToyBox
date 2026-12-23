@@ -14,8 +14,8 @@ export type Env = {
   SUPABASE_SECRET_KEY: string;
   /** いまの利用規約の版。登録のときに、この版への同意を求める（FR-002） */
   TERMS_VERSION: string;
-  /** 写真の置き場（R2。ADR-06） */
-  IMAGES: R2Bucket;
+  /** 写真の置き場（Workers KV。D-067） */
+  IMAGES: KVNamespace;
   /** ログインした利用者ごとの回数の制限（D-062）。設定がない環境では数えない */
   REQUEST_LIMITER?: RateLimit;
   /** 画面のドメイン（CORS で許可する） */

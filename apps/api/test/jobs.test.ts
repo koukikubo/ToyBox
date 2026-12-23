@@ -231,7 +231,7 @@ describe("1日1回の削除（10 §8.1、08 §5、D-047、D-048）", () => {
     expect(left.rows.map((r) => r.auth_user_id)).toEqual([ng]);
   });
 
-  it("1日たった未使用の写真を R2 と記録から消す。1日たっていないものは残す", async () => {
+  it("1日たった未使用の写真を置き場（KV）と記録から消す。1日たっていないものは残す", async () => {
     const fam = await newFamily();
     const old = crypto.randomUUID();
     const fresh = crypto.randomUUID();

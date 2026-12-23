@@ -167,7 +167,7 @@ id、name、sort_order。
 |---|---|
 | id | |
 | listing_id | |
-| object_key | R2 に保存した画像のキー。**画像そのものは DB に入れない**（引継書 §9.2） |
+| object_key | Workers KV（D-067）に保存した画像のキー。**画像そのものは DB に入れない**（引継書 §9.2） |
 | position | 表示順 |
 | width, height | |
 
@@ -347,7 +347,7 @@ id、email、二段階認証の設定、created_at。保護者とは別の認証
 | guardians | email を消す（または行を削除） |
 | households | display_name を「退会した家庭」に置き換える |
 | child_profiles | nickname を「退会したユーザー」に、birth_month を消す |
-| listings | 公開中・承認待ちのものは取り下げ、画像を R2 から削除する |
+| listings | 公開中・承認待ちのものは取り下げ、画像を置き場（Workers KV）から削除する |
 | favorites | 削除 |
 | exchanges, exchange_events | 残す（匿名化された家庭を指したまま） |
 | audit_events | 1年で削除（D-031） |

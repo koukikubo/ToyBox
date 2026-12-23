@@ -84,7 +84,7 @@ describe("写真を配る（GET /images/:key。D-051）", () => {
 });
 
 describe("写真を送る（POST /v1/images）", () => {
-  it("JPEG を送ると、R2 に保存し、API から配る URL を返す", async () => {
+  it("JPEG を送ると、置き場（KV）に保存し、API から配る URL を返す", async () => {
     const fam = await newFamily();
     const res = await call("/v1/images", { method: "POST", token: fam.token, childId: fam.childId, body: jpeg({ width: 1280, height: 960 }) });
     expect(res.status).toBe(201);
@@ -93,8 +93,9 @@ describe("写真を送る（POST /v1/images）", () => {
     const key = (body.url as string).replace("https://api.test/images/", "");
     // 推測できない乱数のキー
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
-    const stored = await testEnv.IMAGES.get(key);
-    expect(stored?.httpMetadata?.contentType).toBe("image/jpeg");
+    const stored = await testEnv.IMAGES.getWithMetadata(key, "arrayBuffer");
+    expect(stored.value?.byteLength).toBeGreaterThan(0);
+    expect(stored.metadata).toEqual({ contentType: "image/jpeg" });
     const row = await (await admin()).query("select household_id from app.image_uploads where id = $1", [body.imageId]);
     expect(row.rows[0]).toEqual({ household_id: fam.householdId });
   });
@@ -110,7 +111,7 @@ describe("写真を送る（POST /v1/images）", () => {
     });
     expect(res.status).toBe(201);
     const key = ((await json(res)).url as string).replace("https://api.test/images/", "");
-    expect((await testEnv.IMAGES.get(key))?.httpMetadata?.contentType).toBe("image/webp");
+    expect((await testEnv.IMAGES.getWithMetadata(key)).metadata).toEqual({ contentType: "image/webp" });
   });
 
   it("ちょうど 1MB は送れる。1バイト超えると 400（境界値）", async () => {

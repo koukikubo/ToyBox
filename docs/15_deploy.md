@@ -10,9 +10,9 @@
 | API | `https://toy-api-staging.<アカウント>.workers.dev` | `apps/api` |
 | 管理画面 | `https://toy-admin-staging.<アカウント>.workers.dev` | `apps/api/src/admin`。Cloudflare Access で守る |
 | DB・ログイン | Supabase の試験用のプロジェクト | — |
-| 写真 | R2 のバケット `toy-images-staging` | — |
+| 写真 | Workers KV の名前空間 `toy-images-staging` | — |
 
-**費用**：すべて無料の範囲（0円）。ただし、Cloudflare の **R2** と **Zero Trust**（管理画面の守り）は、使い始めるときに**クレジットカードの登録を求められることがある**（無料の範囲なら請求はされない）。登録するかどうかは、開発者が Mac での作業のときに決める。登録しない場合は、写真の置き場と管理画面の守り方を考え直す必要があるので、作業を止めて相談する。
+**費用**：すべて無料の範囲（0円）。**カードは登録しない**（D-067。写真の置き場は、カードの要らない Workers KV にした）。**Zero Trust**（管理画面の守り）で、使い始めるときにカードの登録を求められたら、作業を止めて、別の守り方を相談する。
 
 ---
 
@@ -30,7 +30,7 @@
 
 | もの | 置き場所 |
 |---|---|
-| 秘密ではない値（アドレスの名前、Supabase のプロジェクトの ID、公開してよい鍵、Hyperdrive の ID、Access のチーム名・AUD） | Mac の `deploy/staging.local.env`（git に入れない）。公開のたびに、設定ファイルの `REPLACE_…` に入れた写し（`*.rendered.*`）を作って使う |
+| 秘密ではない値（アドレスの名前、Supabase のプロジェクトの ID、公開してよい鍵、写真の置き場（KV）の ID、Hyperdrive の ID、Access のチーム名・AUD） | Mac の `deploy/staging.local.env`（git に入れない）。公開のたびに、設定ファイルの `REPLACE_…` に入れた写し（`*.rendered.*`）を作って使う |
 | DB の接続文字列（パスワード入り） | Mac の**キーチェーン**（名前：`toybox-staging-db-url`）。「キーチェーンアクセス」で見られる |
 | Supabase の secret key、保護者モードの秘密の値 | Cloudflare の秘密の設定だけ（Mac にも残さない） |
 | API 用の DB のロール（toy_api）のパスワード | 作って DB と Hyperdrive に入れるだけ（控えは要らない） |
@@ -105,7 +105,11 @@ insert into app.admins (email) values ('管理画面に GitHub でログイン�
 ## 3. Cloudflare
 
 1. **workers.dev のサブドメインを決める**（Workers & Pages → 右側の Subdomain）。決めた名前 → `ACCOUNT_SUBDOMAIN`。後で変えるとアドレスとパスキーが変わるので、変えない前提で決める
-2. **R2 を有効にし**、バケットを作る：`toy-images-staging`（公開のアクセスは**有効にしない**。写真は API から配る）
+2. **写真の置き場（Workers KV）を作る**（D-067）。出てきた ID → `STAGING_IMAGES_KV_ID`
+
+   ```bash
+   npx wrangler kv namespace create toy-images-staging
+   ```
 3. **DB のつなぎ口（Hyperdrive）を作る**
    - 先に Supabase の **SQL Editor** で、API 用のロール（§2 のマイグレーションで作られる）にパスワードを付ける（パスワードは `openssl rand -base64 32` で作り、パスワードのアプリに控える。記号 `/` `+` `=` は URL で困るので、出たら作り直すか英数字だけにする）
 
