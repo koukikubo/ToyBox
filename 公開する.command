@@ -48,7 +48,7 @@ command -v security >/dev/null || die "この道具は Mac 専用です（キー
 say "main の最新を取ってきます"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if [ "$BRANCH" != "main" ]; then
-  warn "今は main ではなく「$BRANCH」です。取ってこずに、このまま公開します"
+  warn "今は main ではなく「${BRANCH}」です。取ってこずに、このまま公開します"
 elif [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   warn "書きかけの変更があるので、取ってこずに、このまま公開します"
 else

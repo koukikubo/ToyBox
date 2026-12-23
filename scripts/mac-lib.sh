@@ -97,10 +97,15 @@ ask_db_url() {
     IFS= read -r pooler
     if node "$ROOT/scripts/deploy-helper.mjs" pooler-host "$pooler" >/dev/null; then break; fi
   done
-  password="$(ask_secret "DB のパスワード（プロジェクトを作ったときのもの）")"
-  url="$(DB_PASSWORD="$password" node "$ROOT/scripts/deploy-helper.mjs" db-url "$pooler")"
+  while true; do
+    password="$(ask_secret "DB のパスワード（プロジェクトを作ったときのもの）")"
+    url="$(DB_PASSWORD="$password" node "$ROOT/scripts/deploy-helper.mjs" db-url "$pooler")"
+    # 間違ったパスワードを置くと、次から聞かれずに止まり続けるので、つながることを確かめてから置く
+    if (cd "$ROOT" && supabase_cli db query --read-only --remote="$url" "select 1" >/dev/null); then break; fi
+    warn "DB につながりませんでした。パスワードを確かめて、もう一度入れてください（忘れたら、Supabase の Database → Settings の「Reset database password」で作り直せます）"
+  done
   keychain_set "$url"
-  ok "Mac のキーチェーンに置きました（名前：$KEYCHAIN_SERVICE）"
+  ok "Mac のキーチェーンに置きました（名前：${KEYCHAIN_SERVICE}）"
   printf '%s' "$url"
 }
 
