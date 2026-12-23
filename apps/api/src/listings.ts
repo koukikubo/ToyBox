@@ -357,7 +357,7 @@ export async function createListing(c: Ctx) {
 
   // 出品の受け付けを止めているとき（FR-085）
   if (!(await isSwitchEnabled(c, "listing"))) throw errors.listingPaused();
-  // 12歳になったら新しい出品はできない（D-040）
+  // 中学生になったら新しい出品はできない（D-040、D-065）
   const child = await db.query<{ birth_month: string | null }>(
     "select to_char(birth_month, 'YYYY-MM') as birth_month from app.child_profiles where id = $1",
     [childId],

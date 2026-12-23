@@ -1,6 +1,6 @@
 "use client";
 
-import { AVATARS, NICKNAME_MAX, type AvatarKey } from "@toy/shared";
+import { AVATARS, NICKNAME_MAX, type AvatarKey, isEligibleAge } from "@toy/shared";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { RequireParent } from "@/components/parent-gate";
@@ -49,8 +49,11 @@ function ChildrenPage({ me }: { me: Me }) {
 }
 
 const thisYear = new Date().getFullYear();
-const YEARS = Array.from({ length: 11 }, (_, i) => thisYear - 2 - i);
 const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+// 選べる年は、業務ルール（2歳から小学6年生まで。D-065）に合う月が1つでもある年。1〜3月は、13年前の生まれの6年生もいる
+const YEARS = Array.from({ length: 14 }, (_, i) => thisYear - 1 - i).filter((y) =>
+  MONTHS.some((m) => isEligibleAge(`${y}-${m}`, new Date())),
+);
 
 function ChildForm({ child, onClose }: { child?: Child; onClose: () => void }) {
   const { reload } = useAccount();
@@ -99,7 +102,7 @@ function ChildForm({ child, onClose }: { child?: Child; onClose: () => void }) {
       <Field label="ニックネーム" hint={`${NICKNAME_MAX}文字まで。本名や学校名は入れないでください`} error={fieldErrors.nickname}>
         <input className="toy-input w-full" value={nickname} maxLength={NICKNAME_MAX} required onChange={(e) => setNickname(e.target.value)} />
       </Field>
-      <Field label="生まれた年と月" hint="2さいから11さいまで。年齢に合ったおもちゃを見つけるのに使います" error={fieldErrors.birthMonth}>
+      <Field label="生まれた年と月" hint="2歳から小学6年生まで。年齢に合ったおもちゃを見つけるのに使います" error={fieldErrors.birthMonth}>
         <div className="flex gap-2">
           <select className="toy-input flex-1" value={year} required onChange={(e) => setYear(e.target.value)} aria-label="生まれた年">
             <option value="">年</option>

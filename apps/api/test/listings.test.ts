@@ -240,13 +240,13 @@ describe("出品を申請する（POST /v1/listings、FR-020〜022、BR-10）", 
     expect(n.rowCount).toBe(1);
   });
 
-  it("12歳になった子供は出品できない（D-040）", async () => {
+  it("中学生になった子供は出品できない（D-040、D-065）", async () => {
     const fam = await newFamily();
-    const twelve = new Date();
-    twelve.setUTCFullYear(twelve.getUTCFullYear() - 12, twelve.getUTCMonth(), 1);
+    // 14年前に生まれた子供は、いつでも中学生（D-065）
+    const birth = `${new Date().getUTCFullYear() - 14}-06-01`;
     await (await admin()).query("update app.child_profiles set birth_month = $2 where id = $1", [
       fam.childId,
-      twelve.toISOString().slice(0, 10),
+      birth,
     ]);
     const res = await apply(fam);
     expect(res.status).toBe(422);

@@ -1,6 +1,7 @@
 // 業務ルール（BR）を純粋な関数として実装する。
 // 状態を直接書き換えず、新しい状態を返す。API に移しても同じルールを使えるようにするため。
 
+import { schoolGrade } from "./kanji";
 import type {
   Actor,
   AppState,
@@ -15,10 +16,12 @@ import type {
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const err = <T>(error: string): Result<T> => ({ ok: false, error });
 
-// ---------- 年齢（BR-02, FR-011） ----------
+// ---------- 年齢（BR-02, FR-011, D-065） ----------
 
+/** 2歳になった月から */
 export const MIN_AGE = 2;
-export const MAX_AGE_EXCLUSIVE = 12;
+/** 小学6年生の3月まで（中学生になったら使えない。D-065） */
+export const LAST_GRADE = 6;
 
 /** 生年月（YYYY-MM）から、基準日時点の満年齢を求める（生年月の1日生まれとみなす） */
 export function ageAt(birthMonth: string, today: Date): number {
@@ -28,9 +31,9 @@ export function ageAt(birthMonth: string, today: Date): number {
   return age;
 }
 
+/** 2歳以上で、まだ中学生になっていない（D-065）。学年は4月に上がる（日本時間） */
 export function isEligibleAge(birthMonth: string, today: Date): boolean {
-  const age = ageAt(birthMonth, today);
-  return age >= MIN_AGE && age < MAX_AGE_EXCLUSIVE;
+  return ageAt(birthMonth, today) >= MIN_AGE && schoolGrade(birthMonth, today) <= LAST_GRADE;
 }
 
 // ---------- 子供のプロフィール（FR-010, BR-05） ----------
@@ -74,16 +77,16 @@ export const PARENT_MODE_MINUTES = 30;
 
 /**
  * 他の家庭に見せる年齢帯（NFR-PR-07、D-048）。生年月そのものは見せない。
- * 2歳未満・12歳以上・生年月がない（退会後に消したなど）ときは null
+ * 2歳未満・中学生・生年月がない（退会後に消したなど）ときは null
  */
-export type AgeBand = "2-5" | "6-8" | "9-11";
+export type AgeBand = "2-5" | "6-8" | "9-12";
 
 export function ageBand(birthMonth: string | null, today: Date): AgeBand | null {
-  if (!birthMonth) return null;
+  if (!birthMonth || !isEligibleAge(birthMonth, today)) return null;
   const age = ageAt(birthMonth, today);
   if (age >= 2 && age <= 5) return "2-5";
   if (age >= 6 && age <= 8) return "6-8";
-  if (age >= 9 && age <= 11) return "9-11";
+  if (age >= 9) return "9-12";
   return null;
 }
 
@@ -378,7 +381,7 @@ export function createExchangeRequest(
   }
   const child = state.children.find((c) => c.id === input.requesterChildId);
   if (!child || child.familyId !== actor.familyId) return err("子供が見つかりません");
-  if (!isEligibleAge(child.birthMonth, now)) return err("12さいに なったので、あたらしい こうかんは できないよ");
+  if (!isEligibleAge(child.birthMonth, now)) return err("ちゅうがくせいに なったので、あたらしい こうかんは できないよ");
   if (isFamilySuspended(state, actor.familyId, now)) {
     return err("いまは あたらしい こうかんが できないよ。おうちのひとに きいてね");
   }
@@ -526,7 +529,7 @@ export function createListingRequest(
   if (actor.mode !== "child" || actor.childId !== input.childId) return err("こどもモードから だしてください");
   const child = state.children.find((c) => c.id === input.childId);
   if (!child || child.familyId !== actor.familyId) return err("子供が見つかりません");
-  if (!isEligibleAge(child.birthMonth, now)) return err("12さいに なったので、あたらしく おもちゃを だすことは できないよ");
+  if (!isEligibleAge(child.birthMonth, now)) return err("ちゅうがくせいに なったので、あたらしく おもちゃを だすことは できないよ");
   const name = input.name.trim();
   if (!name) return err("おもちゃの なまえを いれてください");
   if (name.length > LISTING_NAME_MAX) return err(`なまえは ${LISTING_NAME_MAX}もじまでです`);

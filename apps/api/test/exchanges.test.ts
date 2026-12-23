@@ -363,13 +363,13 @@ describe("申請の決まり（E-01、§4、D-040, D-049）", () => {
     expect(await errorCode(res)).toBe("duplicate_request");
   });
 
-  it("12歳になった子供は申請できない", async () => {
+  it("中学生になった子供は申請できない（D-065）", async () => {
     const { a, give, get } = await pair();
-    const twelve = new Date();
-    twelve.setUTCFullYear(twelve.getUTCFullYear() - 12, twelve.getUTCMonth(), 1);
+    // 14年前に生まれた子供は、いつでも中学生（D-065）
+    const birth = `${new Date().getUTCFullYear() - 14}-06-01`;
     await (await admin()).query("update app.child_profiles set birth_month = $2 where id = $1", [
       a.childId,
-      twelve.toISOString().slice(0, 10),
+      birth,
     ]);
     const res = await request(a, [give], [get]);
     expect(res.status).toBe(422);

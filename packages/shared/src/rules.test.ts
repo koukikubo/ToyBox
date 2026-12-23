@@ -57,11 +57,15 @@ const ex = (s: AppState, id = "x1") => s.exchanges.find((e) => e.id === id)!;
 const listing = (s: AppState, id: string) => s.listings.find((l) => l.id === id)!;
 
 describe("年齢（BR-02）", () => {
-  it("2歳以上12歳未満だけを対象にする", () => {
+  it("2歳になった月から、小学6年生の3月までを対象にする（D-065）", () => {
     expect(isEligibleAge("2024-12", now)).toBe(true); // ちょうど2歳
     expect(isEligibleAge("2025-01", now)).toBe(false); // 1歳
-    expect(isEligibleAge("2015-01", now)).toBe(true); // 11歳
-    expect(isEligibleAge("2014-12", now)).toBe(false); // ちょうど12歳
+    expect(isEligibleAge("2015-01", now)).toBe(true); // 11歳（小学5年生）
+    expect(isEligibleAge("2014-04", now)).toBe(true); // 12歳（小学6年生）
+    expect(isEligibleAge("2014-03", now)).toBe(false); // 12歳（中学1年生）
+    // 学年は日本時間の4月1日に上がる
+    expect(isEligibleAge("2015-03", new Date("2027-03-31T23:59:00+09:00"))).toBe(true);
+    expect(isEligibleAge("2015-03", new Date("2027-04-01T00:00:00+09:00"))).toBe(false);
     expect(ageAt("2019-05", now)).toBe(7);
   });
 });
@@ -73,13 +77,13 @@ describe("年齢帯（NFR-PR-07、D-048）", () => {
     ["2021-01", "2-5"], // 5歳
     ["2020-12", "6-8"], // ちょうど6歳
     ["2018-01", "6-8"], // 8歳
-    ["2017-12", "9-11"], // ちょうど9歳
-    ["2015-01", "9-11"], // 11歳
+    ["2017-12", "9-12"], // ちょうど9歳
+    ["2014-04", "9-12"], // 12歳（小学6年生）
   ] as const)("%s 生まれは %s", (birthMonth, band) => {
     expect(ageBand(birthMonth, now)).toBe(band);
   });
 
-  it.each([["2025-01"], ["2014-12"], [null]] as const)("%s は年齢帯を出さない（2歳未満、12歳、生年月なし）", (birthMonth) => {
+  it.each([["2025-01"], ["2014-03"], [null]] as const)("%s は年齢帯を出さない（2歳未満、中学生、生年月なし）", (birthMonth) => {
     expect(ageBand(birthMonth, now)).toBeNull();
   });
 });
@@ -387,18 +391,18 @@ describe("件数の上限と年齢（D-040）", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("12歳になった子供は、新しい出品と申請ができない", () => {
+  it("中学生になった子供は、新しい出品と申請ができない", () => {
     const s = createMockState();
-    const older = { ...s, children: s.children.map((c) => (c.id === "cA1" ? { ...c, birthMonth: "2014-12" } : c)) };
+    const older = { ...s, children: s.children.map((c) => (c.id === "cA1" ? { ...c, birthMonth: "2014-03" } : c)) };
     expect(createExchangeRequest(older, { requesterChildId: "cA1", giveListingIds: ["l1"], getListingIds: ["l4"] }, childA, "x1", now).ok).toBe(false);
     expect(
       createListingRequest(older, { childId: "cA1", name: "つみき", category: "ブロック", condition: "good", description: "", emoji: "🧱" }, childA, "n1", now).ok,
     ).toBe(false);
   });
 
-  it("12歳になる前に成立した交換は、最後まで続けられる", () => {
+  it("中学生になる前に成立した交換は、最後まで続けられる", () => {
     let s = established();
-    s = { ...s, children: s.children.map((c) => (c.id === "cA1" ? { ...c, birthMonth: "2014-12" } : c)) };
+    s = { ...s, children: s.children.map((c) => (c.id === "cA1" ? { ...c, birthMonth: "2014-03" } : c)) };
     s = step(s, "confirm_receipt", parentA);
     s = step(s, "confirm_receipt", parentB);
     expect(ex(s).status).toBe("completed");
