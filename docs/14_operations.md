@@ -79,8 +79,8 @@ Supabase の公式の手順（`supabase db dump`）で、3つのファイルを�
    - **Session pooler** の文字列を使う（GitHub Actions は IPv6 につなげず、直接の接続は IPv6 だけのため）。形は `postgresql://postgres.<プロジェクトのID>:<パスワード>@aws-0-<地域>.pooler.supabase.com:5432/postgres`
    - パスワードに記号があれば URL の形に変換する（例：`@` → `%40`）
 5. **GitHub に置く**（リポジトリの Settings）
-   - Environments → **New environment** で `production` を作り、Deployment branches を **main だけ**にする
-   - `production` の **Environment secrets** に置く：`SUPABASE_DB_URL`（4）、`R2_ACCESS_KEY_ID`・`R2_SECRET_ACCESS_KEY`・`R2_ENDPOINT`（3）
+   - Environments → **New environment** で `backup` を作り、Deployment branches を **main だけ**にする（承認する人は置かない。毎日、人の承認なしで動かすため。本番の公開の環境 `production` は承認が要るので使わない。D-070）
+   - `backup` の **Environment secrets** に置く：`SUPABASE_DB_URL`（4）、`R2_ACCESS_KEY_ID`・`R2_SECRET_ACCESS_KEY`・`R2_ENDPOINT`（3）
    - リポジトリの **Variables** に置く：`BACKUP_AGE_RECIPIENT`（1 の公開鍵）、`BACKUP_BUCKET`（2 のバケットの名前）、`BACKUP_ENABLED` = `true`
 6. Actions → 「バックアップ」→ **Run workflow** で手動で1回動かし、R2 のバケットにファイルができたことを確かめる。続けて §3 の復元の訓練を1回行う
 
