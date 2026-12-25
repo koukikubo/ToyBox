@@ -212,6 +212,34 @@ GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-s
 
 秘密は画面に出さず、ファイルにも書かない。チャットにも貼らない。手で入れるときは、GitHub のリポジトリの Settings → Environments で同じものを作る。
 
+**Mac を使わずに、ブラウザだけで準備する**（同じことを手で行う）
+
+1. GitHub の ToyBox → Settings → Environments
+   - `staging`（1回目の自動の公開でできている）：Deployment branches を「Selected branches」にして `main` を足す
+   - `production`：New environment で作る。Required reviewers に自分、Deployment branches は `main` だけ
+2. `staging` の **Variables**
+
+   | 名前 | 見る場所 |
+   |---|---|
+   | `ACCOUNT_SUBDOMAIN` | Cloudflare → Workers & Pages の右側の Subdomain（`○○.workers.dev` の ○○） |
+   | `STAGING_IMAGES_KV_ID` | Cloudflare → Storage & Databases → Workers KV → `toy-images-staging` の ID |
+   | `STAGING_HYPERDRIVE_ID` | Cloudflare → Storage & Databases → Hyperdrive → 試験用の設定の ID |
+   | `STAGING_PROJECT_REF` | Supabase の試験用のプロジェクトのアドレス `https://○○.supabase.co` の ○○ |
+   | `STAGING_PUBLISHABLE_KEY` | Supabase → Project Settings → API Keys の `sb_publishable_…` |
+   | `TEAM_NAME`・`STAGING_ACCESS_AUD` | 管理画面の守り（§5）を設定したときだけ |
+
+3. `staging` の **Secrets**
+
+   | 名前 | 見る場所 |
+   |---|---|
+   | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare → Workers & Pages の右側の Account ID |
+   | `CLOUDFLARE_API_TOKEN` | Cloudflare → My Profile → API Tokens → Create Token → テンプレート「Edit Cloudflare Workers」 |
+   | `STAGING_DB_URL` | Supabase → Connect → **Session pooler** の文字列の `[YOUR-PASSWORD]` に DB のパスワードを入れたもの。パスワードが分からなければ Supabase → Database → Settings で作り直す（英数字だけにすると、URL の形に直さずにすむ）。作り直しても API は止まらない（API は別のロール toy_api で入る）が、Mac のキーチェーンの値は古くなる |
+
+4. Actions → Deploy → Run workflow（main）
+
+この環境（Claude Code のクラウド）からは、GitHub の環境・Secrets・Variables の設定を変えられない（接続の仕組みが止める）。鍵はチャットに貼らない。
+
 **Cloudflare の API トークン**：この環境からは Cloudflare の説明のページを開けないため、テンプレート「Edit Cloudflare Workers」で足りるかは、はじめの公開で確かめる。権限が足りないと公開が止まり、Actions のログに理由が出る。
 
 ---
