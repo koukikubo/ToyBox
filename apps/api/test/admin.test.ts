@@ -323,7 +323,7 @@ describe("通報の対応（FR-080、L-08）", () => {
   });
 });
 
-describe("禁止品・受け付け・招待コード・監査ログ（FR-082, 085, 006, 086）", () => {
+describe("禁止品・受け付け・監査ログ（FR-082, 085, 086）", () => {
   it("禁止品を追加・変更でき、同じ名前は断る", async () => {
     const name = `テスト禁止品${crypto.randomUUID().slice(0, 6)}`;
     expect((await adminCall("/prohibited-items", { form: { name, description: "説明", isActive: "yes" } })).status).toBe(303);
@@ -350,21 +350,10 @@ describe("禁止品・受け付け・招待コード・監査ログ（FR-082, 08
     expect((await adminCall("/settings/switches/unknown", { form: { enabled: "yes" } })).status).toBe(404);
   });
 
-  it("招待コードを発行し、コードは監査ログに入れない", async () => {
-    const res = await adminCall("/settings/invitations", { form: {} });
-    expect(res.status).toBe(200);
-    const inv = await one<{ id: string; code: string }>(
-      "select id, code from app.invitations where issued_by_admin_id = $1 order by created_at desc limit 1",
-      [await ensureAdmin()],
-    );
-    expect(await res.text()).toContain(inv.code);
-    const a = await one<{ metadata: unknown }>("select metadata from app.audit_events where target_id = $1", [inv.id]);
-    expect(JSON.stringify(a.metadata)).not.toContain(inv.code);
-  });
 
   it("監査ログを操作の名前で探せる", async () => {
     const body = await (await adminCall("/audit?action=admin.service")).text();
     expect(body).toContain("admin.service_switch");
-    expect(body).not.toContain("admin.invitation_issue");
+    expect(body).not.toContain("admin.view_household");
   });
 });

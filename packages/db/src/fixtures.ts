@@ -64,17 +64,6 @@ export class Fixtures {
     return rows[0].id;
   }
 
-  /** 招待コード（既定は、別の家庭が発行した14日の期限のもの） */
-  async invitation(opts: { code?: string; expiresAt?: string; used?: boolean } = {}): Promise<string> {
-    const issuer = await this.household();
-    const code = opts.code ?? `INV${this.next()}${Math.random().toString(36).slice(2, 10)}`.toUpperCase();
-    await this.db.query(
-      `insert into app.invitations (code, issued_by_household_id, expires_at, used_at, created_at)
-       values ($1, $2, coalesce($3::timestamptz, now() + interval '14 days'), $4, now() - interval '1 day')`,
-      [code, issuer, opts.expiresAt ?? null, opts.used ? new Date() : null],
-    );
-    return code;
-  }
 
   /** 家庭と子供1人をまとめて作る */
   async family(): Promise<{ householdId: string; childId: string }> {

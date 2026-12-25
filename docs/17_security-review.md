@@ -15,7 +15,7 @@
 | S3 | 保護者モード | 鍵は HMAC の署名＋DB のセッション。30分で切れる。子供モードに切り替えるとサーバーで無効にする。子供の操作に保護者の鍵が付いていたら断る | `app.ts` の `touchParentKey`、`parent-mode.test.ts` |
 | S4 | PIN | 4桁。保護者ごとに違うハッシュ（HMAC）。5回まちがえると止まり、パスキーでログインし直すまで使えない | `app.ts` の `enterParentMode`、`parent-mode.test.ts` |
 | S5 | 復旧コード | 20文字（約98ビット）。ハッシュで保存。1つの接続元から1時間に10回まで。メールアドレスが無いときも、同じエラー（登録の有無を知られない）。使うと前のパスキーを消す | `recovery.ts`、`recovery.test.ts`、`rate-limit.test.ts` |
-| S6 | 招待コード・登録 | 12文字（約59ビット）。1つの接続元から1時間に5回まで。同じコードの同時の登録は1人だけ | `signup.ts`、`signup.test.ts` |
+| S6 | 登録 | だれでも登録できる（D-068）。1つの接続元から1時間に5回まで。管理画面で新規登録を止められる | `signup.ts`、`signup.test.ts` |
 | S7 | SQL インジェクション | DB への問い合わせは、すべて値を別に渡す形（`$1`）。文字をつなげて作っているのは、テストの道具の決まった名前だけ | `git grep` で確かめた |
 | S8 | DB の権限 | `app` のすべての表で RLS が有効。Supabase の公開の API（anon・authenticated）からは使えない。API 用のロール（toy_api）は app の表だけ | `packages/db/test/schema.test.ts` |
 | S9 | 写真 | ファイルの先頭で形式を確かめる（拡張子を信用しない）。位置情報など（Exif・XMP）が残っていれば断る。1MB まで。名前は推測できない（UUID）。`nosniff` | `image-format.ts`、`listings.test.ts` |

@@ -50,12 +50,11 @@ export default function Welcome() {
         {isConfigured ? (
           <>
             <Link href="/login/" className="toy-btn toy-btn-lg toy-btn-blue">ログイン</Link>
-            <Link href="/signup/" className="toy-btn">招待コードで登録</Link>
+            <Link href="/signup/" className="toy-btn">はじめての登録</Link>
           </>
         ) : (
           <p className="text-center text-sm font-bold text-ink-soft">登録とログインは準備中です</p>
         )}
-        <p className="text-center text-xs text-ink-soft">登録には、すでに使っている家庭からの招待コードが必要です。</p>
       </div>
     </div>
   );

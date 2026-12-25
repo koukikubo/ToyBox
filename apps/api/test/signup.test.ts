@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { admin, call, errorCode, fixtures, makeToken, supabaseLog } from "./support";
 
-/** 招待制の登録（11 §2.2、§2.7、D-036、D-047、API-SEC-03） */
+/** 登録（だれでも登録できる。11 §2.2、§2.7、D-047、D-068） */
 
 const TERMS = "2027-01";
 
@@ -9,10 +9,10 @@ async function regionId() {
   return (await fixtures()).region();
 }
 
-async function signup(code: string, email: string, extra: Record<string, unknown> = {}) {
+async function signup(email: string, extra: Record<string, unknown> = {}) {
   return call("/v1/signup", {
     method: "POST",
-    body: { invitationCode: code, email, regionId: await regionId(), termsVersion: TERMS, agreeToTerms: true, ...extra },
+    body: { email, regionId: await regionId(), termsVersion: TERMS, agreeToTerms: true, ...extra },
   });
 }
 
@@ -29,29 +29,26 @@ async function authUserIdOf(email: string): Promise<string | null> {
   return rows[0]?.auth_user_id ?? null;
 }
 
-async function invitationState(code: string) {
-  const db = await admin();
-  const { rows } = await db.query<{ used: boolean; reserved: number }>(
-    `select i.used_at is not null as used,
-            (select count(*)::int from app.signups s where s.invitation_id = i.id and s.completed_at is null) as reserved
-       from app.invitations i where i.code = $1`,
-    [code],
+/** 登録の途中の行の数（そのメールアドレスで） */
+async function pendingSignups(email: string) {
+  const { rows } = await (await admin()).query<{ n: number }>(
+    "select count(*)::int as n from app.signups where email = $1 and completed_at is null",
+    [email.toLowerCase()],
   );
-  return rows[0];
+  return rows[0].n;
 }
 
 describe("登録の流れ", () => {
-  it("招待コード → 1回だけのログインのトークン → 家庭と保護者を作る（復旧コードを返す） → PIN で保護者モード", async () => {
-    const code = await (await fixtures()).invitation();
+  it("メールアドレス → 1回だけのログインのトークン → 家庭と保護者を作る（復旧コードを返す） → PIN で保護者モード", async () => {
     const email = uniqueEmail();
 
-    const res = await signup(code, email);
+    const res = await signup(email);
     expect(res.status).toBe(201);
     // メールは送らず、トークンを応答で返す（D-051）
     expect(((await res.json()) as { tokenHash: string }).tokenHash).toMatch(/^hashed-/);
     const authUserId = await authUserIdOf(email);
     expect(authUserId).not.toBeNull();
-    expect(await invitationState(code)).toEqual({ used: false, reserved: 1 });
+    expect(await pendingSignups(email)).toBe(1);
 
     const token = await makeToken(authUserId!, { passkeyLoginSecondsAgo: 5 });
     const created = await call("/v1/households", {
@@ -62,7 +59,7 @@ describe("登録の流れ", () => {
     expect(created.status).toBe(201);
     const { recoveryCode } = (await created.json()) as { recoveryCode: string };
     expect(recoveryCode).toMatch(/^[2-9A-Z]{5}(-[2-9A-Z]{5}){3}$/);
-    expect(await invitationState(code)).toEqual({ used: true, reserved: 0 });
+    expect(await pendingSignups(email)).toBe(0);
 
     const me = (await (await call("/v1/me", { token })).json()) as { household: { displayName: string } };
     expect(me.household.displayName).toBe("やまのおうち");
@@ -81,98 +78,70 @@ describe("登録の流れ", () => {
   });
 
   it("メールアドレスは小文字にそろえて保存する", async () => {
-    const code = await (await fixtures()).invitation();
     const email = uniqueEmail("Parent.Mixed");
-    expect((await signup(code, email)).status).toBe(201);
+    expect((await signup(email)).status).toBe(201);
     expect(await authUserIdOf(email.toLowerCase())).not.toBeNull();
   });
 });
 
-describe("招待コードの確かめ（同じエラーを返す。API-SEC-03）", () => {
-  it.each([
-    ["存在しない", async () => "NOSUCHCODE123"],
-    ["使用済み", async () => (await fixtures()).invitation({ used: true })],
-    ["期限切れ", async () => (await fixtures()).invitation({ expiresAt: new Date(Date.now() - 1000).toISOString() })],
-  ])("%s招待コードは 422 invitation_invalid", async (_, make) => {
-    const res = await signup(await make(), uniqueEmail());
-    expect(res.status).toBe(422);
-    const body = (await res.json()) as { error: { code: string; message: string } };
-    expect(body.error).toEqual({ code: "invitation_invalid", message: "招待コードを確かめてください" });
-  });
-
-  it("ほかの人が登録中の招待コードは使えない。期限が切れたら、また使える（D-047）", async () => {
-    const code = await (await fixtures()).invitation();
-    expect((await signup(code, uniqueEmail())).status).toBe(201);
-    expect(await errorCode(await signup(code, uniqueEmail()))).toBe("invitation_invalid");
-
-    await (await admin()).query(
-      `update app.signups set expires_at = now() - interval '1 second', created_at = now() - interval '4 days'
-        where invitation_id = (select id from app.invitations where code = $1)`,
-      [code],
-    );
-    expect((await signup(code, uniqueEmail())).status).toBe(201);
-  });
-
-  it("同じ招待コードで同時に登録を始めても、受け付けるのは1人だけ", async () => {
-    const code = await (await fixtures()).invitation();
-    const results = await Promise.all(Array.from({ length: 5 }, () => signup(code, uniqueEmail())));
-    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
-    expect(results.filter((r) => r.status === 422)).toHaveLength(4);
-    expect(await invitationState(code)).toEqual({ used: false, reserved: 1 });
+describe("招待コードは要らない（D-068）", () => {
+  it("古い画面が招待コードを送ってきても、読まずに登録を始める", async () => {
+    const email = uniqueEmail();
+    const res = await signup(email, { invitationCode: "NOSUCHCODE123" });
+    expect(res.status).toBe(201);
+    expect(await pendingSignups(email)).toBe(1);
   });
 });
 
 describe("Supabase Auth の結果（D-051）", () => {
-  it("すでに登録済みのメールアドレスは 400 で、招待コードは予約しない（メールを送らないため、その場で伝える）", async () => {
-    const code = await (await fixtures()).invitation();
-    const res = await signup(code, uniqueEmail("exists"));
+  it("すでに登録済みのメールアドレスは 400 で、登録の途中の行を残さない（メールを送らないため、その場で伝える）", async () => {
+    const email = uniqueEmail("exists");
+    const res = await signup(email);
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { fields: Record<string, string> } };
     expect(body.error.fields.email).toBe("このメールアドレスでは登録できません");
-    expect(await invitationState(code)).toEqual({ used: false, reserved: 0 });
+    expect(await pendingSignups(email)).toBe(0);
   });
 
-  it("Supabase が使えないときは 503 で、招待コードは予約しない", async () => {
-    const code = await (await fixtures()).invitation();
-    const res = await signup(code, uniqueEmail("down"));
+  it("Supabase が使えないときは 503 で、登録の途中の行を残さない", async () => {
+    const email = uniqueEmail("down");
+    const res = await signup(email);
     expect(res.status).toBe(503);
-    expect(await invitationState(code)).toEqual({ used: false, reserved: 0 });
+    expect(await pendingSignups(email)).toBe(0);
   });
 
-  it("ログインのトークンを作れないときは 503。作った利用者は消し、招待コードは予約しない", async () => {
-    const code = await (await fixtures()).invitation();
+  it("ログインのトークンを作れないときは 503。作った利用者は消し、登録の途中の行を残さない", async () => {
     const before = await supabaseLog();
-    const res = await signup(code, uniqueEmail("linkdown"));
+    const email = uniqueEmail("linkdown");
+    const res = await signup(email);
     expect(res.status).toBe(503);
-    expect(await invitationState(code)).toEqual({ used: false, reserved: 0 });
+    expect(await pendingSignups(email)).toBe(0);
     expect((await supabaseLog()).deletedUsers.length).toBe(before.deletedUsers.length + 1);
   });
 });
 
 describe("入力の確かめ", () => {
   it("利用規約に同意していない、または古い版なら 400", async () => {
-    const code = await (await fixtures()).invitation();
-    expect((await signup(code, uniqueEmail(), { agreeToTerms: false })).status).toBe(400);
-    expect((await signup(code, uniqueEmail(), { termsVersion: "2026-01" })).status).toBe(400);
+    expect((await signup(uniqueEmail(), { agreeToTerms: false })).status).toBe(400);
+    expect((await signup(uniqueEmail(), { termsVersion: "2026-01" })).status).toBe(400);
   });
 
   it("メールアドレスの形でなければ 400", async () => {
-    const code = await (await fixtures()).invitation();
-    expect((await signup(code, "not-an-email")).status).toBe(400);
+    expect((await signup("not-an-email")).status).toBe(400);
   });
 
-  it("使えない地域なら 400 で、招待コードは予約しない", async () => {
-    const code = await (await fixtures()).invitation();
-    const res = await signup(code, uniqueEmail(), { regionId: crypto.randomUUID() });
+  it("使えない地域なら 400 で、登録の途中の行を残さない", async () => {
+    const email = uniqueEmail();
+    const res = await signup(email, { regionId: crypto.randomUUID() });
     expect(res.status).toBe(400);
-    expect(await invitationState(code)).toEqual({ used: false, reserved: 0 });
+    expect(await pendingSignups(email)).toBe(0);
   });
 
   it("新規登録を止めているときは 422（縮退運転、NFR-AV-07）", async () => {
     const db = await admin();
     await db.query("update app.service_switches set is_enabled = false where key = 'signup'");
     try {
-      const res = await signup(await (await fixtures()).invitation(), uniqueEmail());
+      const res = await signup(uniqueEmail());
       expect(await errorCode(res)).toBe("signup_paused");
     } finally {
       await db.query("update app.service_switches set is_enabled = true where key = 'signup'");
@@ -182,10 +151,9 @@ describe("入力の確かめ", () => {
 
 describe("家庭を作る", () => {
   async function started() {
-    const code = await (await fixtures()).invitation();
     const email = uniqueEmail();
-    await signup(code, email);
-    return { code, token: await makeToken((await authUserIdOf(email))!) };
+    await signup(email);
+    return { email, token: await makeToken((await authUserIdOf(email))!) };
   }
 
   it("登録を始めていない利用者は 403", async () => {
@@ -198,11 +166,11 @@ describe("家庭を作る", () => {
   });
 
   it("登録の期限（3日）が切れていたら 403", async () => {
-    const { code, token } = await started();
+    const { email, token } = await started();
     await (await admin()).query(
       `update app.signups set expires_at = now() - interval '1 second', created_at = now() - interval '4 days'
-        where invitation_id = (select id from app.invitations where code = $1)`,
-      [code],
+        where email = $1`,
+      [email],
     );
     const res = await call("/v1/households", { method: "POST", token, body: { displayName: "x", pin: "1234" } });
     expect(await errorCode(res)).toBe("signup_not_found");

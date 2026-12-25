@@ -10,8 +10,8 @@ function signup(from: string) {
   return call("/v1/signup", {
     method: "POST",
     headers: { "CF-Connecting-IP": from },
-    // 招待コードが正しくない試しも数える
-    body: { invitationCode: "NOSUCHCODE22", email: `${crypto.randomUUID()}@example.com`, regionId: crypto.randomUUID(), termsVersion: testEnv.TERMS_VERSION, agreeToTerms: true },
+    // 地域が正しくない（登録できない）試しも数える
+    body: { email: `${crypto.randomUUID()}@example.com`, regionId: crypto.randomUUID(), termsVersion: testEnv.TERMS_VERSION, agreeToTerms: true },
   });
 }
 

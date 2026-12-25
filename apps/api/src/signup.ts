@@ -9,12 +9,8 @@ import { createAuthUser, deleteAuthUser, issueLoginToken } from "./supabase-admi
 /** 登録の期限（D-047） */
 export const SIGNUP_VALID_DAYS = 3;
 
+// 招待コードは要らない（D-068）。古い画面が送ってきても、読まずに捨てる
 const signupSchema = z.object({
-  // 招待コードは大文字にそろえ、空白とハイフンを除く（手で入れやすくする）
-  invitationCode: z
-    .string()
-    .transform((v) => v.toUpperCase().replace(/[\s-]/g, ""))
-    .pipe(z.string().min(8).max(32)),
   email: z.email("メールアドレスを確かめてください").max(254),
   regionId: z.uuid(),
   termsVersion: z.string().min(1).max(20),
@@ -23,14 +19,13 @@ const signupSchema = z.object({
 
 /**
  * 登録を始める（11 §2.2、§2.7、FR-001, 002, 006、D-051）。
- * 招待コードを予約し、Supabase Auth の利用者を作り、1回だけのログインのトークンを返す。
+ * Supabase Auth の利用者を作り、1回だけのログインのトークンを返す（だれでも登録できる。D-068）。
  * メールは送らない。画面はトークンでログインし、パスキーを登録してから家庭を作る。
- * 招待コードが正しくない・使用済み・期限切れ・ほかの人が登録中のときは、同じエラーを返す。
  */
 export async function startSignup(c: Ctx) {
   const input = await readJson(c, signupSchema);
   const { db, now } = c.var;
-  // 招待コードを当てずっぽうで試されないよう、接続元ごとに数える（11 §8、D-062）。入力の形が正しい試しはすべて数える
+  // たくさんの登録を作られないよう、接続元ごとに数える（11 §8、D-062）。入力の形が正しい試しはすべて数える
   await limitByClient(c, "signup");
   if (input.termsVersion !== c.env.TERMS_VERSION) {
     throw errors.invalid({ termsVersion: "最新の利用規約に同意してください" });
@@ -44,7 +39,7 @@ export async function startSignup(c: Ctx) {
   await db.query("begin");
   let result: { tokenHash: string } | ApiError;
   try {
-    result = await reserveAndCreateUser(c, input.invitationCode, input.regionId, email, now);
+    result = await reserveAndCreateUser(c, input.regionId, email, now);
   } catch (e) {
     await db.query("rollback");
     throw e;
@@ -57,32 +52,18 @@ export async function startSignup(c: Ctx) {
 
 async function reserveAndCreateUser(
   c: Ctx,
-  code: string,
   regionId: string,
   email: string,
   now: Date,
 ): Promise<{ tokenHash: string } | ApiError> {
   const { db } = c.var;
-  // 招待コードの行をロックし、同じコードの同時の登録は先の1人だけにする（D-047）
-  const inv = await db.query<{ id: string }>(
-    "select id from app.invitations where code = $1 and used_at is null and expires_at > $2 for update",
-    [code, now],
-  );
-  const invitation = inv.rows[0];
-  if (!invitation) return errors.invitationInvalid();
-  const busy = await db.query(
-    "select 1 from app.signups where invitation_id = $1 and completed_at is null and expires_at > $2",
-    [invitation.id, now],
-  );
-  if (busy.rowCount) return errors.invitationInvalid();
-
   const region = await db.query("select 1 from app.regions where id = $1 and is_active", [regionId]);
   if (!region.rowCount) return errors.invalid({ regionId: "地域を選び直してください" });
 
   const signup = await db.query<{ id: string }>(
-    `insert into app.signups (invitation_id, region_id, email, terms_version, terms_agreed_at, expires_at)
-     values ($1, $2, $3, $4, $5, $5::timestamptz + make_interval(days => $6::int)) returning id`,
-    [invitation.id, regionId, email, c.env.TERMS_VERSION, now, SIGNUP_VALID_DAYS],
+    `insert into app.signups (region_id, email, terms_version, terms_agreed_at, expires_at)
+     values ($1, $2, $3, $4, $4::timestamptz + make_interval(days => $5::int)) returning id`,
+    [regionId, email, c.env.TERMS_VERSION, now, SIGNUP_VALID_DAYS],
   );
 
   const user = await createAuthUser(c.env, email);
@@ -106,7 +87,7 @@ const householdSchema = z.object({
 
 /**
  * 家庭と保護者を作り、登録を終える（11 §2.2、§2.7）。
- * 登録のトークンでログインした後に呼ぶ。招待コードはここで使用済みにする。
+ * 登録のトークンでログインした後に呼ぶ。
  * 復旧コード（D-051）を作り、この応答でだけ返す（画面で控えてもらう）。
  */
 export async function createHousehold(c: Ctx) {
@@ -120,13 +101,12 @@ export async function createHousehold(c: Ctx) {
 
     const s = await db.query<{
       id: string;
-      invitation_id: string;
       region_id: string;
       email: string;
       terms_version: string;
       terms_agreed_at: Date;
     }>(
-      `select id, invitation_id, region_id, email, terms_version, terms_agreed_at
+      `select id, region_id, email, terms_version, terms_agreed_at
          from app.signups
         where auth_user_id = $1 and completed_at is null and expires_at > $2
         for update`,
@@ -135,15 +115,11 @@ export async function createHousehold(c: Ctx) {
     const signup = s.rows[0];
     if (!signup) throw errors.signupNotFound();
 
-    const inv = await db.query("select 1 from app.invitations where id = $1 and used_at is null for update", [
-      signup.invitation_id,
-    ]);
-    if (!inv.rowCount) throw errors.signupNotFound();
 
     const h = await db.query<{ id: string }>(
-      `insert into app.households (region_id, display_name, invited_by_invitation_id, created_at, updated_at)
-       values ($1, $2, $3, $4, $4) returning id`,
-      [signup.region_id, input.displayName, signup.invitation_id, now],
+      `insert into app.households (region_id, display_name, created_at, updated_at)
+       values ($1, $2, $3, $3) returning id`,
+      [signup.region_id, input.displayName, now],
     );
     const householdId = h.rows[0].id;
     // メールを送らないため、メールアドレスは確かめていない（email_verified_at は空。D-051）
@@ -160,7 +136,6 @@ export async function createHousehold(c: Ctx) {
       await hashPin(c.env.PARENT_MODE_SECRET, guardianId, input.pin),
       await hashRecoveryCode(c.env.PARENT_MODE_SECRET, guardianId, recoveryCode),
     ]);
-    await db.query("update app.invitations set used_at = $2 where id = $1", [signup.invitation_id, now]);
     await db.query("update app.signups set completed_at = $2 where id = $1", [signup.id, now]);
     await db.query("commit");
     return c.json({ householdId, recoveryCode }, 201);

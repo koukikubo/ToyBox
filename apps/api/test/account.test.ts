@@ -1,9 +1,8 @@
 import { ACTIVE_STATUSES } from "@toy/shared";
-import { INVITATIONS_PER_HOUSEHOLD } from "@toy/shared";
 import { describe, expect, it } from "vitest";
 import { admin, call, enterParentMode, errorCode, fixtures, newFamily, type TestFamily } from "./support";
 
-/** 子供・招待コード・退会（11 §5.1, §5.2、FR-004, 006, 010, 011、D-053） */
+/** 子供・退会（11 §5.1, §5.2、FR-004, 010, 011、D-053） */
 
 type Json = Record<string, unknown>;
 const json = async (res: Response) => (await res.json()) as Json;
@@ -129,59 +128,17 @@ describe("子供を変える・消す", () => {
   });
 });
 
-describe("招待コード（GET・POST /v1/invitations、同時に3つまで、D-053）", () => {
-  it("発行すると14日の期限つきで返り、一覧に出る。登録に使える形", async () => {
-    const fam = await newFamily();
-    const key = await enterParentMode(fam);
-    const res = await call("/v1/invitations", { method: "POST", token: fam.token, parentKey: key });
-    expect(res.status).toBe(201);
-    const inv = await json(res);
-    expect(inv.code).toMatch(/^[2-9A-HJKMNP-TV-Z]{12}$/);
-    expect(inv.status).toBe("active");
-    const days = (new Date(inv.expiresAt as string).getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(13.9);
-    expect(days).toBeLessThan(14.1);
-    const list = await json(await call("/v1/invitations", { token: fam.token, parentKey: key }));
-    expect((list.items as Json[])[0].code).toBe(inv.code);
-  });
-
-  it(`使われていない・期限内のものは同時に${INVITATIONS_PER_HOUSEHOLD}つまで。同時に発行しても超えない。使われたらまた発行できる`, async () => {
-    const fam = await newFamily();
-    const key = await enterParentMode(fam);
-    const post = () => call("/v1/invitations", { method: "POST", token: fam.token, parentKey: key });
-    const results = await Promise.all(Array.from({ length: 5 }, post));
-    expect(results.filter((r) => r.status === 201)).toHaveLength(INVITATIONS_PER_HOUSEHOLD);
-    expect(results.filter((r) => r.status === 422)).toHaveLength(5 - INVITATIONS_PER_HOUSEHOLD);
-    expect(await errorCode(await post())).toBe("invitation_limit");
-
-    await (await admin()).query(
-      "update app.invitations set used_at = now() where id = (select id from app.invitations where issued_by_household_id = $1 limit 1)",
-      [fam.householdId],
-    );
-    expect((await post()).status).toBe(201);
-  });
-
-  it("ほかの家庭の招待コードは一覧に出ない", async () => {
-    const fam = await newFamily();
-    const other = await newFamily();
-    await asParent(other, "/v1/invitations", "POST");
-    const list = await json(await asParent(fam, "/v1/invitations"));
-    expect(list.items).toEqual([]);
-  });
-});
 
 describe("退会（DELETE /v1/me、FR-004）", () => {
-  it("家庭を退会にし、出品を取り下げ、使われていない招待コードを消す。その後は使えない", async () => {
+  it("家庭を退会にし、出品を取り下げる。その後は使えない", async () => {
     const fam = await newFamily();
     const f = await fixtures();
     const mine = await f.listing(owner(fam));
-    await asParent(fam, "/v1/invitations", "POST");
     const res = await asParent(fam, "/v1/me", "DELETE");
     expect(res.status).toBe(204);
     const db = await admin();
     expect((await db.query("select status from app.households where id = $1", [fam.householdId])).rows[0].status).toBe("withdrawn");
     expect((await db.query("select status from app.listings where id = $1", [mine])).rows[0].status).toBe("withdrawn");
-    expect((await db.query("select 1 from app.invitations where issued_by_household_id = $1", [fam.householdId])).rowCount).toBe(0);
     expect(await errorCode(await call("/v1/children", { token: fam.token }))).toBe("household_inactive");
     const me = await json(await call("/v1/me", { token: fam.token }));
     expect((me.household as Json).status).toBe("withdrawn");

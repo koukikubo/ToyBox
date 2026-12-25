@@ -1,8 +1,7 @@
 import type pg from "pg";
-import { INVITATION_VALID_DAYS, mayRemoveListing, statusAfterRestore } from "@toy/shared";
+import { mayRemoveListing, statusAfterRestore } from "@toy/shared";
 import { invalidatePendingWith, lockListingsOf, releaseExchange } from "../exchange-db";
 import { notify } from "../notify";
-import { randomCode } from "../recovery";
 
 /**
  * 運営の操作（11 §6、FR-080〜086、D-055）。どれも1つのトランザクションの中で行い、監査ログを残す（NFR-PR-06）。
@@ -297,18 +296,3 @@ export async function setSwitch(a: AdminCtx, key: SwitchKey, enabled: boolean) {
   });
 }
 
-/** 運営の招待コード（上限なし。R-01）。長さと期限は家庭の招待コードと同じ */
-export const ADMIN_INVITATION_CODE_LENGTH = 12;
-
-export async function issueInvitation(a: AdminCtx) {
-  return inTransaction(a.db, async () => {
-    const { rows } = await a.db.query<{ id: string; code: string }>(
-      `insert into app.invitations (code, issued_by_admin_id, expires_at, created_at)
-       values ($1, $2, $3::timestamptz + make_interval(days => $4), $3) returning id, code`,
-      [randomCode(ADMIN_INVITATION_CODE_LENGTH), a.adminId, a.now, INVITATION_VALID_DAYS],
-    );
-    // コードそのものは監査ログに入れない（使われる前に漏れないように）
-    await audit(a, "admin.invitation_issue", { type: "invitation", id: rows[0].id });
-    return rows[0].code;
-  });
-}

@@ -23,7 +23,6 @@ import {
   AdminRefusal,
   audit,
   cancelExchange,
-  issueInvitation,
   liftRestriction,
   removeListing,
   resolveReport,
@@ -100,7 +99,6 @@ export function createAdminApp() {
   app.post("/prohibited-items/:id", saveProhibited);
   app.get("/settings", settings);
   app.post("/settings/switches/:key", toggleSwitch);
-  app.post("/settings/invitations", newInvitation);
   app.get("/audit", auditList);
 
   app.notFound((c) => c.html(layout("見つかりません", html`<p>ページが見つかりません。</p>`), 404));
@@ -497,31 +495,22 @@ async function saveProhibited(c: C) {
 }
 
 // ---------------------------------------------------------------
-// 受け付けの一時停止・招待コード（FR-085, 006）
+// 受け付けの一時停止（FR-085）
 // ---------------------------------------------------------------
 
 const SWITCH_LABEL: Record<SwitchKey, string> = { signup: "新規登録", listing: "出品の申請", exchange_request: "交換の申請" };
 
-async function settingsPage(c: C, issued?: string) {
+async function settingsPage(c: C) {
   const sw = await c.var.db.query<{ key: SwitchKey; is_enabled: boolean; updated_at: Date }>(
     "select key, is_enabled, updated_at from app.service_switches order by key",
   );
-  const inv = await c.var.db.query<{ created_at: Date; expires_at: Date; used_at: Date | null }>(
-    `select created_at, expires_at, used_at from app.invitations where issued_by_admin_id is not null
-      order by created_at desc limit 20`,
-  );
-  return layout("受け付け・招待", html`
+  return layout("受け付け", html`
 <h2>受け付けの一時停止（FR-085）</h2>
 <table><tr><th>受け付け</th><th>いま</th><th>変えた日時</th><th></th></tr>
 ${sw.rows.map((s) => html`<tr><td>${SWITCH_LABEL[s.key] ?? s.key}</td><td>${s.is_enabled ? html`<span class="badge green">受け付け中</span>` : html`<span class="badge red">止めている</span>`}</td>
 <td>${at(s.updated_at)}</td><td><form method="post" action="/settings/switches/${s.key}"><input type="hidden" name="enabled" value="${s.is_enabled ? "no" : "yes"}">
 <button type="submit" class="${s.is_enabled ? "danger" : ""}">${s.is_enabled ? "止める" : "再開する"}</button></form></td></tr>`)}</table>
-<h2>招待コードの発行（運営は上限なし。14日・1回限り）</h2>
-${issued ? html`<p class="ok">発行しました：<b style="font-size:20px;letter-spacing:2px">${issued}</b><br><span class="note">この画面を閉じると、もう表示できません。</span></p>` : ""}
-<form method="post" action="/settings/invitations"><button type="submit">招待コードを発行する</button></form>
-<h3>運営が発行したコード（新しい20件。コードは表示しない）</h3>
-<table><tr><th>発行</th><th>期限</th><th>使われた</th></tr>
-${inv.rows.map((i) => html`<tr><td>${at(i.created_at)}</td><td>${at(i.expires_at)}</td><td>${at(i.used_at)}</td></tr>`)}</table>`, flash(c));
+`, flash(c));
 }
 
 async function settings(c: C) {
@@ -536,11 +525,6 @@ async function toggleSwitch(c: C) {
   return c.redirect("/settings?done=switched", 303);
 }
 
-async function newInvitation(c: C) {
-  const code = await issueInvitation(c.var.admin);
-  // コードを URL に入れないよう、転送せずにこの応答で見せる
-  return c.html(await settingsPage(c, code));
-}
 
 // ---------------------------------------------------------------
 // 監査ログ（FR-086）

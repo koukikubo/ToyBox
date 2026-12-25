@@ -10,7 +10,7 @@ const NAV: [string, string][] = [
   ["/", "ホーム"],
   ["/reports", "通報"],
   ["/prohibited-items", "禁止品"],
-  ["/settings", "受け付け・招待"],
+  ["/settings", "受け付け"],
   ["/audit", "監査ログ"],
 ];
 
