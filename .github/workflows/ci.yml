@@ -1,10 +1,10 @@
-# 自動テスト（13 §6、NFR-OP-07）。push のたびに動かす
+# 自動テスト（13 §6、NFR-OP-07）。変更の束（PR）のたびに動かす。
+# main に入ったときは、公開（deploy.yml）がこれを呼び、全部通ったときだけ公開する（D-070）
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read

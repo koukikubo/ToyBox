@@ -5,6 +5,8 @@
 # 先に `npx wrangler login` で Cloudflare にログインしておく。
 # 試験用の環境の値は deploy/staging.local.env から入れる（scripts/deploy-helper.mjs の render）。
 # DB の変更（マイグレーション）は、環境変数 STAGING_DB_URL があるときだけ当てる（公開する.command は Mac のキーチェーンから渡す）
+# GitHub Actions（.github/workflows/deploy.yml、D-070）からも呼ぶ。そのときは CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID で
+# Cloudflare に入り、確認（型とテスト）はその前の仕事で済ませているので SKIP_CHECKS=1 で飛ばす
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # 道具（試すときは、環境変数で差し替えられる）
@@ -21,9 +23,11 @@ set -a
 source deploy/staging.rendered.env
 set +a
 
-echo "== 確認（型とテスト） =="
-npm run typecheck
-npm test
+if [ "${SKIP_CHECKS:-}" != "1" ]; then
+  echo "== 確認（型とテスト） =="
+  npm run typecheck
+  npm test
+fi
 
 if [ -n "${STAGING_DB_URL:-}" ]; then
   # API より先に当てる（新しい API は新しい DB を前提にする）。2回目からは、新しいものだけが当たる
