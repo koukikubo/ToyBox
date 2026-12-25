@@ -1,8 +1,6 @@
 import {
   ACTIVE_STATUSES,
   AVATARS,
-  INVITATION_VALID_DAYS,
-  INVITATIONS_PER_HOUSEHOLD,
   isAvatarKey,
   isEligibleAge,
   NICKNAME_MAX,
@@ -13,10 +11,9 @@ import { readJson, type Ctx } from "./context";
 import { errors } from "./errors";
 import { EXCHANGE_VISIBLE, invalidatePendingWith } from "./exchange-db";
 import { idParam } from "./listings";
-import { randomCode } from "./recovery";
 
 /**
- * 子供のプロフィール・招待コード・退会（11 §5.1, §5.2、FR-004, 006, 010, 011、D-053）
+ * 子供のプロフィール・退会（11 §5.1, §5.2、FR-004, 006, 010, 011、D-053）
  */
 
 async function inTransaction<T>(db: pg.ClientBase, fn: () => Promise<T>): Promise<T> {
@@ -133,56 +130,6 @@ async function withdrawListings(db: pg.ClientBase, ids: string[], now: Date) {
     now,
   ]);
   await invalidatePendingWith(db, ids, "listing_withdrawn", now);
-}
-
-// ---------------------------------------------------------------
-// 招待コード（R-01：同時に3つまで、14日、1回限り。D-053）
-// ---------------------------------------------------------------
-
-/** 招待コードの長さ（30文字から12文字。約59ビット） */
-const INVITATION_CODE_LENGTH = 12;
-
-type InvitationRow = { code: string; expires_at: Date; used_at: Date | null; created_at: Date };
-
-function invitationView(r: InvitationRow, now: Date) {
-  const status = r.used_at ? "used" : r.expires_at <= now ? "expired" : "active";
-  return { code: r.code, status, expiresAt: r.expires_at, usedAt: r.used_at, createdAt: r.created_at };
-}
-
-export async function listInvitations(c: Ctx) {
-  const { db, session, now } = c.var;
-  const { rows } = await db.query<InvitationRow>(
-    `select code, expires_at, used_at, created_at from app.invitations
-      where issued_by_household_id = $1 order by created_at desc limit 20`,
-    [session.householdId],
-  );
-  return c.json({
-    items: rows.map((r) => invitationView(r, now)),
-    limit: INVITATIONS_PER_HOUSEHOLD,
-    validDays: INVITATION_VALID_DAYS,
-  });
-}
-
-export async function createInvitation(c: Ctx) {
-  const { db, session, now } = c.var;
-  const row = await inTransaction(db, async () => {
-    // 同時に発行しても上限を超えないよう、数える前に家庭の行をロックする（10 §5.2）
-    await db.query("select 1 from app.households where id = $1 for update", [session.householdId]);
-    const { rows } = await db.query<{ n: number }>(
-      `select count(*)::int as n from app.invitations
-        where issued_by_household_id = $1 and used_at is null and expires_at > $2`,
-      [session.householdId, now],
-    );
-    if (rows[0].n >= INVITATIONS_PER_HOUSEHOLD) throw errors.invitationLimit();
-    const r = await db.query<InvitationRow>(
-      `insert into app.invitations (code, issued_by_household_id, expires_at, created_at)
-       values ($1, $2, $3::timestamptz + make_interval(days => $4::int), $3)
-       returning code, expires_at, used_at, created_at`,
-      [randomCode(INVITATION_CODE_LENGTH), session.householdId, now, INVITATION_VALID_DAYS],
-    );
-    return r.rows[0];
-  });
-  return c.json(invitationView(row, now), 201);
 }
 
 // ---------------------------------------------------------------

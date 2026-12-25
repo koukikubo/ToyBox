@@ -213,16 +213,14 @@ describe("1日1回の削除（10 §8.1、08 §5、D-047、D-048）", () => {
   it("期限の切れた登録は、Supabase Auth の利用者と一緒に消す。消せなければ次の日に回す", async () => {
     const f = await fixtures();
     const db0 = await admin();
-    const code = await f.invitation();
-    const inv = await db0.query<{ id: string }>("select id from app.invitations where code = $1", [code]);
     const region = await f.region();
     const ok = crypto.randomUUID();
     const ng = crypto.randomUUID();
     for (const user of [ok, ng]) {
       await db0.query(
-        `insert into app.signups (invitation_id, region_id, email, auth_user_id, terms_version, terms_agreed_at, expires_at, created_at)
-         values ($1, $2, $3, $4, 'v', now() - interval '4 days', now() - interval '1 day', now() - interval '4 days')`,
-        [inv.rows[0].id, region, `${user.slice(0, 8)}@example.com`, user],
+        `insert into app.signups (region_id, email, auth_user_id, terms_version, terms_agreed_at, expires_at, created_at)
+         values ($1, $2, $3, 'v', now() - interval '4 days', now() - interval '1 day', now() - interval '4 days')`,
+        [region, `${user.slice(0, 8)}@example.com`, user],
       );
     }
     const { deps } = fakeDeps({ deleteAuthUser: async (id) => (id === ng ? "error" : "deleted") });

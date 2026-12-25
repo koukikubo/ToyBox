@@ -65,13 +65,6 @@ export function isAvatarKey(key: string): key is AvatarKey {
   return Object.hasOwn(AVATARS, key);
 }
 
-// ---------- 招待コード（R-01、FR-006、D-053） ----------
-
-/** 1家庭が同時に持てる、まだ使われていない・期限内の招待コードの数 */
-export const INVITATIONS_PER_HOUSEHOLD = 3;
-/** 招待コードの有効期限 */
-export const INVITATION_VALID_DAYS = 14;
-
 /** 保護者モードは、最後の操作から30分で切れる（11 §2.4）。サーバーが判断し、画面も同じ時間で閉じる */
 export const PARENT_MODE_MINUTES = 30;
 

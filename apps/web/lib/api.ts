@@ -132,7 +132,6 @@ export type Me = {
   unreadNotifications: number;
 };
 export type Region = { id: string; name: string };
-export type Invitation = { code: string; status: "active" | "used" | "expired"; expiresAt: string; usedAt: string | null; createdAt: string };
 
 export type Category = { id: string; name: string };
 export type ListingCard = {

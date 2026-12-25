@@ -8,8 +8,8 @@ import { api, ApiError, errorMessage, type Region } from "@/lib/api";
 import { passkeyErrorMessage, signInWithToken, supabase } from "@/lib/supabase";
 
 /**
- * G-03 登録（FR-001, 002, 006、D-051）。
- * 招待コード・メールアドレス・地域・同意 → 1回だけのトークンでログイン → パスキーを作る → 家庭を作る
+ * G-03 登録（FR-001, 002、D-051、D-068）。だれでも登録できる。
+ * メールアドレス・地域・同意 → 1回だけのトークンでログイン → パスキーを作る → 家庭を作る
  */
 const TERMS_VERSION = process.env.NEXT_PUBLIC_TERMS_VERSION ?? "draft";
 
@@ -36,7 +36,6 @@ export default function Signup() {
         method: "POST",
         auth: false,
         body: {
-          invitationCode: String(form.get("code") ?? ""),
           email: String(form.get("email") ?? ""),
           regionId: String(form.get("region") ?? ""),
           termsVersion: TERMS_VERSION,
@@ -78,7 +77,7 @@ export default function Signup() {
   }
 
   return (
-    <GuestPage title="招待コードで登録">
+    <GuestPage title="はじめての登録">
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -86,9 +85,6 @@ export default function Signup() {
           void submit(new FormData(e.currentTarget));
         }}
       >
-        <Field label="招待コード" hint="招待してくれた家庭から受け取ったコード" error={fields.invitationCode}>
-          <input name="code" required autoComplete="off" autoCapitalize="characters" className="toy-input w-full font-mono uppercase" />
-        </Field>
         <Field label="メールアドレス" hint="ログインの ID に使います。メールは届きません" error={fields.email}>
           <input name="email" type="email" required autoComplete="username webauthn" className="toy-input w-full" />
         </Field>

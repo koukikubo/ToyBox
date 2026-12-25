@@ -78,7 +78,7 @@
    - `sb_publishable_…`（公開してよい鍵）→ `STAGING_PUBLISHABLE_KEY`
    - `sb_secret_…`（秘密の鍵）→ パスワードのアプリへ。§3 の手順 5 で使う
 4. **Data API**：公開するスキーマ（Exposed schemas）に `app` を**入れない**（最初の設定のまま `public` だけ）
-5. **Authentication → Sign In / Providers**：**Allow new users to sign up を切る**（利用者は API が招待コードを確かめてから作る。D-043）
+5. **Authentication → Sign In / Providers**：**Allow new users to sign up を切る**（利用者は API が作る。画面の「はじめての登録」はこの API を通るので、切ってもだれでも登録できる。D-043、D-068）
 6. **Authentication → URL Configuration**：Site URL を画面のアドレス `https://toy-web-staging.<アカウント>.workers.dev` にする
 7. **Authentication → Passkeys**（ベータ）：有効にする
    - Relying Party ID：`toy-web-staging.<アカウント>.workers.dev`（`https://` を付けない）
@@ -170,7 +170,7 @@ GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-s
 | 確かめること | 見るところ |
 |---|---|
 | 画面が開く。ホーム画面に追加できる | iPhone の Safari、Android の Chrome |
-| 招待コードで登録し、**パスキー**を作れる。いったんログアウトして、パスキーでログインし直せる | 登録・ログインの画面 |
+| 「はじめての登録」から登録し、**パスキー**を作れる。いったんログアウトして、パスキーでログインし直せる | 登録・ログインの画面 |
 | 復旧コードでログインし直せる | 復旧の画面 |
 | 子供の登録、保護者モードの PIN | 保護者の画面 |
 | 写真を撮って出品し、保護者が承認し、別の家庭から「探す」に出る | 2台のスマホか、2つのブラウザ |
@@ -178,7 +178,7 @@ GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-s
 | 写真に位置情報が残っていない（ADR-06） | 送った写真を落として、情報を見る |
 | 通報で一時停止になり、管理画面に出る | 管理画面 |
 
-最初の招待コードは、管理画面の「受け付け・招待」で作る。
+招待コードは要らない（D-068）。新規登録を止めたいときは、管理画面の「受け付け」で止める。
 
 うまくいかないところは、Cloudflare の Workers のログ（API・管理画面）と、ブラウザの開発者ツールのコンソールを見る。
 

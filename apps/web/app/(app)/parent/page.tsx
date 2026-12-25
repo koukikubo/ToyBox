@@ -204,7 +204,6 @@ function Home({ me }: { me: Me }) {
 
       <nav className="grid gap-3 pt-2">
         <Link href="/parent/children/" className="toy-btn justify-between">👧 子供の登録・変更 <span aria-hidden>›</span></Link>
-        <Link href="/parent/invitations/" className="toy-btn justify-between">✉️ 招待コード <span aria-hidden>›</span></Link>
         <Link href="/parent/settings/" className="toy-btn justify-between">⚙️ 設定 <span aria-hidden>›</span></Link>
       </nav>
     </ParentPage>
