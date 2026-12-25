@@ -70,7 +70,7 @@ function ExchangeRow({ ex, now, tag, actions }: { ex: Exchange; now: Date; tag?:
       <Deadline ex={ex} now={now} />
       <p className="mt-2 text-right text-xs font-extrabold text-ink-soft">くわしく見る ›</p>
       </Link>
-      {actions && <div className="grid grid-cols-2 gap-3 border-t-2 border-dashed border-ink/25 px-4 py-3">{actions}</div>}
+      {actions && <div className="grid grid-cols-2 gap-3 border-t-2 border-dashed border-line px-4 py-3">{actions}</div>}
     </div>
   );
 }
@@ -117,7 +117,8 @@ export default function ParentHome() {
   return (
     <div className="bg-pop-stripes min-h-dvh">
       <DemoBar />
-      <header className="flex items-center justify-between border-b-[3px] border-ink bg-white px-4 py-3">
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 md:px-8">
         <div>
           <Logo />
           <p className="mt-0.5 text-sm font-bold">
@@ -126,14 +127,16 @@ export default function ParentHome() {
           </p>
         </div>
         <span className="toy-sticker bg-sky-light">👪 保護者</span>
+        </div>
       </header>
-      <main className="px-4 pb-12">
+      {/* パソコンでは広く使う（D-069） */}
+      <main className="mx-auto max-w-6xl px-4 pb-12 md:px-8">
         <div className="mt-4">
           <ErrorText error={error} />
         </div>
 
         <Section title="やること" icon="📌" count={todo}>
-          <ul className="space-y-4">
+          <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
             {pendingListings.map((l) => (
               <li key={l.id} className="toy-card p-4">
                 <span className="toy-sticker bg-sun">出品の確認</span>
@@ -189,7 +192,7 @@ export default function ParentHome() {
         </Section>
 
         <Section title="進行中の交換" icon="🔁">
-          <ul className="space-y-4">
+          <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
             {active.map((e) => (
               <li key={e.id}>
                 <ExchangeRow ex={e} now={now} />
@@ -200,7 +203,7 @@ export default function ParentHome() {
         </Section>
 
         <Section title="子供モードにする" icon="🧒">
-          <ul className="grid grid-cols-2 gap-4">
+          <ul className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-6">
             {kids.map((c, i) => (
               <li key={c.id}>
                 <button
@@ -221,7 +224,7 @@ export default function ParentHome() {
         </Section>
 
         <Section title="公開中・交換中の出品" icon="🧸">
-          <ul className="space-y-3">
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {myListings.map((l) => (
               <li key={l.id} className="toy-card flex items-center gap-3 p-3">
                 <ToyEmoji listing={l} size="sm" />
@@ -241,7 +244,7 @@ export default function ParentHome() {
 
         {done.length > 0 && (
           <Section title="終わった交換" icon="📦">
-            <ul className="space-y-4 opacity-80">
+            <ul className="grid items-start gap-4 opacity-80 md:grid-cols-2 xl:grid-cols-3">
               {done.map((e) => (
                 <li key={e.id}>
                   <ExchangeRow ex={e} now={now} />
@@ -252,7 +255,7 @@ export default function ParentHome() {
         )}
 
         {/* 広告枠の場所（D-030, D-044：保護者モードのホームの下だけ。MVP では配信しない） */}
-        <div className="mt-10 rounded-2xl border-[3px] border-dashed border-line bg-white/70 p-5 text-center text-xs font-bold text-ink-soft">
+        <div className="mt-10 rounded-2xl border border-dashed border-line bg-white/70 p-5 text-center text-xs font-bold text-ink-soft">
           <span className="toy-sticker mb-1 bg-white">広告</span>
           <p>子供向けのコンテンツの広告枠（利用者が増えてから配信）</p>
         </div>

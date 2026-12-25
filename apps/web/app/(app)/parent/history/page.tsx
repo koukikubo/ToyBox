@@ -26,14 +26,14 @@ function HistoryPage({ me }: { me: Me }) {
   }, []);
   useEffect(() => void load(null), [load]);
   return (
-    <ParentPage title="終わった交換" household={me.household.displayName} back="/parent/">
+    <ParentPage title="終わった交換" household={me.household.displayName} back="/parent/" width="wide">
       <ErrorText error={error} />
       {!items ? (
         !error && <Loading />
       ) : items.length === 0 ? (
         <EmptyNote>終わった交換はありません</EmptyNote>
       ) : (
-        <ul className="space-y-4">
+        <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {items.map((e) => (
             <li key={e.id}>
               <ExchangeCard ex={e} />

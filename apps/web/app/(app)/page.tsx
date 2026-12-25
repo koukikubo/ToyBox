@@ -26,7 +26,7 @@ export default function Welcome() {
   }, [state, router]);
 
   return (
-    <div className="bg-pop-dots min-h-dvh px-5 pb-12 pt-10">
+    <div className="phone-column bg-pop-dots px-5 pb-12 pt-10">
       <div className="text-center">
         <Logo size="lg" />
         <p className="mt-4 text-lg font-bold">遊ばなくなったおもちゃを、<br />次の誰かの宝物に。</p>

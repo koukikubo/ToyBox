@@ -12,7 +12,7 @@ function Toys({ ids }: { ids: string[] }) {
       {ids.map((id) => {
         const l = state.listings.find((x) => x.id === id);
         return (
-          <span key={id} className="flex items-center gap-1 rounded-2xl border-2 border-ink bg-white px-2 py-1">
+          <span key={id} className="flex items-center gap-1 rounded-2xl border border-line bg-white px-2 py-1">
             <span className="text-3xl">{l?.emoji}</span>
             <span className="text-sm font-bold">{l?.name}</span>
           </span>
@@ -35,7 +35,7 @@ function Incoming({ ex, onAnswered }: { ex: Exchange; onAnswered: (message: stri
   return (
     <li className="toy-card p-4">
       <p className="flex items-center gap-2 text-lg font-extrabold">
-        <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-ink bg-sun-light text-2xl">{from?.avatar}</span>
+        <span className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-sun-light text-2xl">{from?.avatar}</span>
         <span>
           {from?.nickname} から
           <span className="block">「こうかん したいな」</span>

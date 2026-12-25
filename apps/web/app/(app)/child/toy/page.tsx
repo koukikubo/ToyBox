@@ -97,7 +97,7 @@ function Detail({ toy, child }: { toy: ListingDetail; child: Child }) {
         <Catchphrase value={toy.catchphrase} until={toy.availableUntil} className="mt-4 text-lg" />
         <h1 className="mt-1 text-2xl font-extrabold"><ToyName name={toy.name} reading={toy.nameReading} /></h1>
         <p className="mt-2 flex items-center gap-2 text-lg font-bold">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-sun-light text-2xl" aria-hidden>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-sun-light text-2xl" aria-hidden>
             {avatarEmoji(toy.child.avatar)}
           </span>
           {toy.child.nickname} の おもちゃ
@@ -187,11 +187,11 @@ function ChooseMine({ toyId, child, onSent }: { toyId: string; child: Child; onS
                 <button
                   disabled={full || frozen}
                   onClick={() => setPicked(on ? picked.filter((x) => x !== l.id) : [...picked, l.id])}
-                  className={`relative flex w-full flex-col items-center rounded-2xl border-[3px] p-2 ${on ? "border-ink bg-sun" : "border-ink/20 bg-white"} ${full ? "opacity-40" : ""}`}
+                  className={`relative flex w-full flex-col items-center rounded-2xl border p-2 ${on ? "border-line bg-sun" : "border-line bg-white"} ${full ? "opacity-40" : ""}`}
                   aria-pressed={on}
                 >
                   {on && (
-                    <span className="absolute -right-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-leaf font-extrabold">✓</span>
+                    <span className="absolute -right-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-leaf font-extrabold">✓</span>
                   )}
                   <ToyPhoto id={l.id} url={l.coverImageUrl} size="sm" />
                   <span className="mt-1 line-clamp-2 block text-xs font-bold"><ToyName name={l.name} reading={l.nameReading} /></span>

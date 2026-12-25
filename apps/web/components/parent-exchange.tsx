@@ -103,7 +103,7 @@ export function ExchangeCard({ ex, tag, actions }: { ex: ParentExchange; tag?: R
         {deadline && <p className={`mt-1 text-sm font-bold ${soon ? "text-cherry-deep" : "text-ink-soft"}`}>{soon && "⏰ "}{deadline}</p>}
         <p className="mt-2 text-right text-xs font-extrabold text-ink-soft">くわしく見る ›</p>
       </Link>
-      {actions && <div className="grid grid-cols-2 gap-3 border-t-2 border-dashed border-ink/25 px-4 py-3">{actions}</div>}
+      {actions && <div className="grid grid-cols-2 gap-3 border-t-2 border-dashed border-line px-4 py-3">{actions}</div>}
     </div>
   );
 }

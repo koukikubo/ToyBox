@@ -72,7 +72,7 @@ function ToyDetail() {
         <ToyEmoji listing={toy} size="lg" />
         <h1 className="mt-4 text-2xl font-extrabold">{toy.name}</h1>
         <p className="mt-2 flex items-center gap-2 text-lg font-bold">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-sun-light text-2xl">{owner?.avatar}</span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-sun-light text-2xl">{owner?.avatar}</span>
           {owner?.nickname} の おもちゃ
         </p>
         <p className="mt-3">
@@ -107,10 +107,10 @@ function ToyDetail() {
                 <li key={l.id}>
                   <button
                     onClick={() => setPicked(on ? picked.filter((x) => x !== l.id) : [...picked, l.id])}
-                    className={`relative flex min-h-24 w-full flex-col items-center justify-center rounded-2xl border-[3px] p-2 ${on ? "border-ink bg-sun" : "border-ink/20 bg-white"}`}
+                    className={`relative flex min-h-24 w-full flex-col items-center justify-center rounded-2xl border p-2 ${on ? "border-line bg-sun" : "border-line bg-white"}`}
                     aria-pressed={on}
                   >
-                    {on && <span className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-leaf font-extrabold text-ink">✓</span>}
+                    {on && <span className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-leaf font-extrabold text-ink">✓</span>}
                     <span className="text-4xl">{l.emoji}</span>
                     <span className="mt-1 block text-xs font-bold">{l.name}</span>
                   </button>

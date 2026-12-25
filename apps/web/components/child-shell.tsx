@@ -76,7 +76,7 @@ function ParentButton({ onOpen }: { onOpen: () => void }) {
     <button
       aria-label="おうちのひと（1びょう ながおし）"
       title="おうちのひと（ながおし）"
-      className="relative flex h-11 w-11 select-none items-center justify-center overflow-hidden rounded-full border-2 border-ink/40 bg-white/60 text-lg"
+      className="relative flex h-11 w-11 select-none items-center justify-center overflow-hidden rounded-full border border-line bg-white/60 text-lg"
       onPointerDown={start}
       onPointerUp={stop}
       onPointerLeave={stop}
@@ -104,10 +104,10 @@ export function ChildShell({ child, active, badge, children }: { child: Child; a
   const [gate, setGate] = useState(false);
   if (gate) return <PinScreen onCancel={() => setGate(false)} />;
   return (
-    <div className="bg-pop-dots flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b-[3px] border-ink bg-sky px-4 py-2">
+    <div className="phone-column bg-pop-dots flex flex-col">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-sky px-4 py-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full border-[3px] border-ink bg-white text-3xl" aria-hidden>
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-white text-3xl" aria-hidden>
             {avatarEmoji(child.avatar)}
           </span>
           <span className="text-xl font-extrabold">{child.nickname}</span>
@@ -115,7 +115,7 @@ export function ChildShell({ child, active, badge, children }: { child: Child; a
         <ParentButton onOpen={() => setGate(true)} />
       </header>
       <main className="flex-1 p-4 pb-32">{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 mx-auto grid max-w-md grid-cols-4 gap-1 border-t-[3px] border-ink bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <nav className="fixed inset-x-0 bottom-0 mx-auto grid max-w-md grid-cols-4 gap-1 border-t border-line bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {NAV.map((n) => {
           const on = active === n.href;
           return (
@@ -123,12 +123,12 @@ export function ChildShell({ child, active, badge, children }: { child: Child; a
               key={n.href}
               href={n.href}
               aria-current={on ? "page" : undefined}
-              className={`relative flex min-h-16 flex-col items-center justify-center rounded-2xl text-sm font-bold ${on ? `${n.color} border-[3px] border-ink` : "text-ink-soft"}`}
+              className={`relative flex min-h-16 flex-col items-center justify-center rounded-2xl text-sm font-bold ${on ? `${n.color} border border-line` : "text-ink-soft"}`}
             >
               <span className="text-3xl leading-none" aria-hidden>{n.icon}</span>
               {n.label}
               {n.href === "/child/inbox/" && count > 0 && (
-                <span className="absolute -top-1 right-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-cherry text-sm font-extrabold text-white">
+                <span className="absolute -top-1 right-2 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-cherry text-sm font-extrabold text-white">
                   {count}
                 </span>
               )}
@@ -143,7 +143,7 @@ export function ChildShell({ child, active, badge, children }: { child: Child; a
 /** 子供の画面の見出し */
 export function ChildTitle({ children }: { children: ReactNode }) {
   return (
-    <h1 className="inline-block rounded-2xl border-[3px] border-ink bg-white px-4 py-1 text-2xl font-extrabold shadow-[3px_3px_0_var(--color-ink)]">
+    <h1 className="text-2xl font-extrabold">
       {children}
     </h1>
   );
@@ -160,12 +160,12 @@ function tileColor(seed: string): string {
 /** おもちゃの写真。写真がないときは色のついた枠だけ */
 export function ToyPhoto({ id, url, alt = "", size = "md" }: { id: string; url: string | null; alt?: string; size?: "sm" | "md" | "lg" }) {
   const cls = {
-    sm: "h-14 w-14 rounded-xl border-2",
-    md: "aspect-square w-full rounded-2xl border-[3px]",
-    lg: "aspect-square w-full rounded-3xl border-[3px]",
+    sm: "h-14 w-14 rounded-xl border",
+    md: "aspect-square w-full rounded-2xl border",
+    lg: "aspect-square w-full rounded-3xl border",
   }[size];
   return (
-    <div className={`flex shrink-0 items-center justify-center overflow-hidden border-ink ${tileColor(id)} ${cls}`}>
+    <div className={`flex shrink-0 items-center justify-center overflow-hidden border-line ${tileColor(id)} ${cls}`}>
       {url ? (
         // 写真は API から配る（D-051）。静的出力なので next/image の変換は使わない
         // eslint-disable-next-line @next/next/no-img-element
@@ -180,7 +180,7 @@ export function ToyPhoto({ id, url, alt = "", size = "md" }: { id: string; url: 
 /** 子供向けの「ないよ」の表示 */
 export function ChildEmpty({ icon, children }: { icon: string; children: ReactNode }) {
   return (
-    <div className="mt-8 rounded-3xl border-[3px] border-dashed border-line bg-white/70 p-6 text-center">
+    <div className="mt-8 rounded-3xl border border-dashed border-line bg-white/70 p-6 text-center">
       <p className="text-5xl" aria-hidden>{icon}</p>
       <p className="mt-2 text-lg font-bold">{children}</p>
     </div>
