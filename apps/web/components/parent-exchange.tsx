@@ -72,7 +72,8 @@ export function useExchangeAction() {
 
 function Thumbs({ items }: { items: ExchangeItem[] }) {
   return (
-    <span className="flex gap-1">
+    // 数が多くても切れないよう、入りきらなければ折り返す（パソコンの複数列の表示。D-069）
+    <span className="flex min-w-0 flex-wrap gap-1">
       {items.map((i) => (
         <ToyPhoto key={i.listingId} id={i.listingId} url={i.coverImageUrl} alt={i.name} size="sm" />
       ))}
@@ -94,7 +95,7 @@ export function ExchangeCard({ ex, tag, actions }: { ex: ParentExchange; tag?: R
         <p className="text-sm font-bold text-ink-soft">
           {mine.nickname} ⇄ {theirs.nickname}さん（{ex.otherHousehold.displayName}）
         </p>
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <Thumbs items={give} />
           <span className="text-xl text-ink-soft" aria-label="と交換">⇄</span>
           <Thumbs items={get} />
