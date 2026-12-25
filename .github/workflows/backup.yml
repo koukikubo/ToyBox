@@ -23,13 +23,17 @@ jobs:
     if: vars.BACKUP_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # 秘密は「production」の環境だけに置く（main のブランチからだけ使えるようにする）
-    environment: production
+    # 秘密は「backup」の環境だけに置く（main のブランチからだけ使えるようにする）。
+    # 本番の公開の環境（production）は承認が要るので、毎日のバックアップには使わない（D-070）
+    environment: backup
     env:
       DO_NOT_TRACK: "1"
       SUPABASE_CLI: supabase@3.7.0
-      WORK: ${{ runner.temp }}/backup
     steps:
+      # 作業の場所（仕事の env では runner を使えないので、ここで決める）
+      - name: 作業の場所
+        run: echo "WORK=$RUNNER_TEMP/backup" >> "$GITHUB_ENV"
+
       - name: 暗号化の道具（age）を入れる
         run: |
           sudo apt-get update -qq
