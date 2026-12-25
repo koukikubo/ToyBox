@@ -23,9 +23,9 @@
 | S11 | エラーとログ | 内部の情報（DB のエラーの文言、入力の値）は返さない。ログにも本文を出さない | `app.ts` の `onError` |
 | S12 | 管理画面 | 別の Worker。Cloudflare Access ＋ そのトークンの確かめ ＋ `app.admins` の3重。よそのページからの送信を断る（Origin）。スクリプトを使わない厳しい CSP。操作と閲覧は監査ログに残す。Access を設定するまでは、だれも入れない | `admin/app.ts`、`admin/access.ts`、`admin.test.ts` |
 | S13 | 画面 | CSP（外のスクリプトを読まない・枠に入れさせない）、`nosniff`。HTML をそのまま入れる書き方（`dangerouslySetInnerHTML`）は使っていない。保護者モードの鍵は、タブを閉じると消える場所（sessionStorage）に置き、30分さわらなければ消す | `scripts/web-headers.mjs`、`apps/web/e2e/parent-mode.spec.ts` |
-| S14 | 秘密 | リポジトリにも、これまでのコミットにも、鍵・パスワードは入っていない。秘密は Workers の秘密の設定と、Mac のキーチェーンだけ | `git log -p` を検索した |
+| S14 | 秘密 | リポジトリにも、これまでのコミットにも、鍵・パスワードは入っていない。秘密は Workers の秘密の設定と、Mac のキーチェーンと、GitHub の環境 staging の Secrets だけ（D-070。環境は main からだけ使える） | `git log -p` を検索した |
 | S15 | 使っている部品 | 既知の弱点 0件 | `npm audit` |
-| S16 | GitHub Actions | 自動の確認（CI）は読み取りだけ。監視とバックアップは権限なし。外の部品（Actions）は GitHub の公式のものだけ | `.github/workflows/` |
+| S16 | GitHub Actions | 自動の確認（CI）と公開（Deploy）は読み取りだけ。監視とバックアップは権限なし。外の部品（Actions）は GitHub の公式のものだけ。公開の鍵は、main からだけ使える環境に置くので、変更の束（よそからのものも含む）のテストからは読めない。本番は承認のあとに動く | `.github/workflows/` |
 
 ## 2. 直したこと
 

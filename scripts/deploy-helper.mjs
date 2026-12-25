@@ -2,6 +2,7 @@
 //
 // 試験用の環境の値（アドレスの名前、Supabase のプロジェクトの ID など。秘密ではない）は、
 // Mac の deploy/staging.local.env にだけ置く（git には入れない。.gitignore）。
+// GitHub Actions で公開するときは、同じ名前の環境変数（GitHub の環境 staging の Variables）から受け取る（D-070）。
 // リポジトリの設定ファイルは REPLACE_… のまま変えず、公開のたびに、値を入れた写しを作って使う（render）。
 // こうすると、git pull で手元の書き換えとぶつからない。
 //
@@ -40,6 +41,8 @@ const PATTERNS = {
   team: [/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, "チーム名（○○○.cloudflareaccess.com の ○○○）を入れてください"],
   aud: [/^[A-Za-z0-9]{20,128}$/, "AUD タグ（英数字の長い文字列）を入れてください"],
   email: [/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/, "メールアドレスの形ではありません"],
+  account: [/^[0-9a-f]{32}$/, "アカウント ID（32文字の 0〜9 と a〜f）ではありません"],
+  cftoken: [/^[A-Za-z0-9_-]{30,}$/, "Cloudflare の API トークンの形ではありません。作ったときに一度だけ出る文字列を貼り付けてください"],
 };
 
 /** 値の名前と形。設定ファイルの REPLACE_<名前> に入る */
@@ -74,6 +77,18 @@ function readLocal() {
   for (const line of readFileSync(LOCAL, "utf8").split("\n")) {
     const m = /^([A-Z_]+)=(.*)$/.exec(line.trim());
     if (m && NAMES[m[1]] && PATTERNS[NAMES[m[1]]][0].test(m[2])) values[m[1]] = m[2];
+  }
+  return values;
+}
+
+/** 同じ名前の環境変数（GitHub Actions）。形が違えば、黙って使わずに止める */
+function readEnv() {
+  const values = {};
+  for (const [name, kind] of Object.entries(NAMES)) {
+    const v = process.env[name];
+    if (!v) continue;
+    if (!PATTERNS[kind][0].test(v)) fail(`環境変数 ${name} の形が違います：${PATTERNS[kind][1]}`);
+    values[name] = v;
   }
   return values;
 }
@@ -146,9 +161,9 @@ switch (cmd) {
     break;
   }
   case "render": {
-    const values = { ...LOCKED, ...readLocal() };
+    const values = { ...LOCKED, ...readLocal(), ...readEnv() };
     const missing = REQUIRED.filter((k) => !values[k]);
-    if (missing.length) fail(`値が足りません：${missing.join("、")}（公開する.command から始めてください）`);
+    if (missing.length) fail(`値が足りません：${missing.join("、")}（Mac では公開する.command から、GitHub では環境 staging の Variables に入れてください）`);
     for (const [from, to] of RENDERED) {
       let text = readFileSync(join(root, from), "utf8");
       for (const [k, v] of Object.entries(values)) text = text.replaceAll(`REPLACE_${k}`, v);

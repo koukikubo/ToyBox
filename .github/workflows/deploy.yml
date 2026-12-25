@@ -1,0 +1,87 @@
+# 公開（D-070）。main に入ったら、テストが全部通ったときだけ、試験用の環境へ自動で公開する。
+# 本番は、試験用の公開のあとに、人が GitHub の画面で承認してから公開する（環境 production の「承認する人」）。
+# 鍵は GitHub の環境（Environment）staging・production の Secrets にだけ置き、main からだけ使えるようにする（docs/15_deploy.md §7）
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 必要な権限だけ（リポジトリを読む）
+permissions:
+  contents: read
+
+# 公開は1つずつ。途中で止めると DB と API がずれるので、走っているものは止めずに次を待たせる
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: テスト
+    uses: ./.github/workflows/ci.yml
+
+  staging:
+    name: 試験用の環境へ公開
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.ACCOUNT_SUBDOMAIN && format('https://toy-web-staging.{0}.workers.dev', vars.ACCOUNT_SUBDOMAIN) || '' }}
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      # 秘密ではない値（scripts/deploy-helper.mjs の render が、設定ファイルの REPLACE_… に入れる）
+      ACCOUNT_SUBDOMAIN: ${{ vars.ACCOUNT_SUBDOMAIN }}
+      STAGING_PROJECT_REF: ${{ vars.STAGING_PROJECT_REF }}
+      STAGING_PUBLISHABLE_KEY: ${{ vars.STAGING_PUBLISHABLE_KEY }}
+      STAGING_IMAGES_KV_ID: ${{ vars.STAGING_IMAGES_KV_ID }}
+      STAGING_HYPERDRIVE_ID: ${{ vars.STAGING_HYPERDRIVE_ID }}
+      TEAM_NAME: ${{ vars.TEAM_NAME }}
+      STAGING_ACCESS_AUD: ${{ vars.STAGING_ACCESS_AUD }}
+    steps:
+      - uses: actions/checkout@v7
+      # 鍵を置くまでは公開しない（docs/15_deploy.md §7 の準備をしてから動く）
+      - name: 鍵と値がそろっているか
+        id: ready
+        run: |
+          missing=""
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID STAGING_DB_URL ACCOUNT_SUBDOMAIN STAGING_PROJECT_REF STAGING_PUBLISHABLE_KEY STAGING_IMAGES_KV_ID STAGING_HYPERDRIVE_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::環境 staging に、まだ置いていないものがあるので、公開を飛ばします：$missing（docs/15_deploy.md §7）"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.ready.outputs.ok == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.ready.outputs.ok == 'true'
+        run: npm ci
+      # DB の変更 → API → 管理画面 → 画面 → 動いているか（Mac の公開する.command と同じスクリプト）
+      - if: steps.ready.outputs.ok == 'true'
+        run: bash scripts/deploy-staging.sh
+        env:
+          SKIP_CHECKS: "1"
+
+  production:
+    name: 本番へ公開（承認のあと）
+    needs: staging
+    # 本番を作るまでは動かさない（承認の待ちが毎回たまらないように）。作ったら、リポジトリの Variables に PRODUCTION_ENABLED=true を置く
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # 環境 production に「承認する人」を設定してあるので、ここで止まり、承認されてから動く
+    environment: production
+    steps:
+      - name: 本番の公開の手順
+        run: |
+          echo "::error::本番の環境と公開の手順は、まだ作っていません（D-061。試験用で確かめてから作る）。作ったら、この手順を書き換えます"
+          exit 1

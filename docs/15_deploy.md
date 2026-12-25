@@ -1,6 +1,6 @@
 # 15. 公開の手順（試験用）
 
-第7段階③（D-061）。**まず試験用だけを公開し**、スマホで実際に動きを確かめてから、本番を作る。作業は**開発者の Mac** で行う。秘密（パスワード・鍵）は、Mac の外（チャット、リポジトリ）に出さない。
+第7段階③（D-061）。**まず試験用だけを公開し**、スマホで実際に動きを確かめてから、本番を作る。はじめての環境づくりは**開発者の Mac** で行い、そのあとの公開は GitHub Actions が自動で行う（D-070）。秘密（パスワード・鍵）は、チャットとリポジトリには出さない（置くのは Mac のキーチェーン・Cloudflare の秘密の設定・GitHub の環境の Secrets だけ）。
 
 できあがるもの（`<アカウント>` は Cloudflare の workers.dev のサブドメイン）：
 
@@ -16,7 +16,22 @@
 
 ---
 
-## ボタン1つで公開する（ふだんはこれだけ）
+## 自動の公開（GitHub Actions。D-070）
+
+**はじめの準備（§7 の `GitHubの準備.command`）が済んだら、ふだんは何もしなくてよい。** 変更の束を main に取り込むと、`.github/workflows/deploy.yml` が次の順に動く。
+
+1. テスト（`ci.yml` と同じもの：型・業務ルール・画面のビルド、DB と API、画面）。1つでも落ちたら公開しない
+2. **試験用の環境へ公開**（環境 `staging`）：DB の変更 → API → 管理画面 → 画面 → `/health` の確認。中身は `scripts/deploy-staging.sh`（Mac のボタンと同じ）
+3. **本番へ公開**（環境 `production`）：GitHub の Actions の画面で、あなたが「Review deployments」→「Approve」を押してから動く。**本番はまだ作っていない**（D-061）ので、リポジトリの Variables に `PRODUCTION_ENABLED=true` を置くまで、この段は動かない
+
+- 鍵は、GitHub の**環境（Environment）の Secrets** にだけ置く。環境は **main からだけ**使える（ほかのブランチや、よそからの変更の束では、鍵は読めない）
+- 公開は1つずつ。前の公開が終わるまで、次は待つ
+- 手で動かすとき：GitHub の Actions → Deploy →「Run workflow」（main）
+- Mac の `公開する.command` も、これまでどおり使える（はじめての環境づくりや、GitHub が止まっているとき）
+
+---
+
+## ボタン1つで公開する（Mac から）
 
 リポジトリの一番上の **`公開する.command`** を、Mac の Finder で**ダブルクリック**する。ターミナルが開いて、順に進む。
 
@@ -26,7 +41,7 @@
 
 先に入れておくもの：**Node.js 22**（https://nodejs.org/ ）と **git**（ターミナルで `xcode-select --install`）。リポジトリは §0 の手順 2 で取ってくる。
 
-**値と秘密の置き場所**（D-061。どれも GitHub には出ない）
+**値と秘密の置き場所**（D-061。リポジトリには入らない。自動の公開のための写しは、GitHub の環境 staging に置く。§7-2）
 
 | もの | 置き場所 |
 |---|---|
@@ -182,6 +197,25 @@ GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-s
 
 うまくいかないところは、Cloudflare の Workers のログ（API・管理画面）と、ブラウザの開発者ツールのコンソールを見る。
 
+## 7-2. 自動の公開の準備（GitHub。はじめに1回だけ）
+
+先に `公開する.command` で、試験用の環境を一度作って公開しておく（その値を使う）。Mac に GitHub の道具 `gh` を入れる（ターミナルで `brew install gh`）。
+
+リポジトリの一番上の **`GitHubの準備.command`** をダブルクリックする。次のことを順に行う。
+
+| すること | 中身 |
+|---|---|
+| 環境を作る | `staging`（試験用）と `production`（本番。**あなたの承認が要る**）。どちらも「Deployment branches」を **main だけ**にする |
+| 秘密ではない値 | `deploy/staging.local.env` の値を、環境 `staging` の **Variables** に入れる（`ACCOUNT_SUBDOMAIN`・`STAGING_PROJECT_REF`・`STAGING_PUBLISHABLE_KEY`・`STAGING_IMAGES_KV_ID`・`STAGING_HYPERDRIVE_ID`・`TEAM_NAME`・`STAGING_ACCESS_AUD`） |
+| 秘密 | 環境 `staging` の **Secrets** に入れる。`STAGING_DB_URL`（キーチェーンから）、`CLOUDFLARE_ACCOUNT_ID`（聞かれる）、`CLOUDFLARE_API_TOKEN`（Cloudflare の画面で作って貼る。テンプレート「Edit Cloudflare Workers」） |
+| 試しに動かす | いまの main で Deploy を1回動かし、Actions の画面を開く |
+
+秘密は画面に出さず、ファイルにも書かない。チャットにも貼らない。手で入れるときは、GitHub のリポジトリの Settings → Environments で同じものを作る。
+
+**Cloudflare の API トークン**：この環境からは Cloudflare の説明のページを開けないため、テンプレート「Edit Cloudflare Workers」で足りるかは、はじめの公開で確かめる。権限が足りないと公開が止まり、Actions のログに理由が出る。
+
+---
+
 ## 8. 値の控え
 
 試験用の環境の値は、Mac の `deploy/staging.local.env` とキーチェーンにある。リポジトリの設定ファイルは変わらないので、変更の束にするものはない。Mac を替えるときは、`deploy/staging.local.env` を新しい Mac にコピーする（無ければ、はじめての準備のときと同じことを聞かれる。Hyperdrive は作り直しになる）。
@@ -196,3 +230,4 @@ GitHub のリポジトリの **Variables** に `HEALTH_URL` = `https://toy-api-s
 - 定期実行（Cron Triggers）が、無料プランの CPU 時間（10ms）に収まるか（11 §5.6）
 - Supabase のメールのログイン（Email）を切っても、このサービスのログイン（API が作る1回だけのトークン）が動くか。動くなら切る（docs/17_security-review.md R2）
 - `公開する.command` は、この環境（Linux）で、Cloudflare・Mac の部分を「まね」に替えて、はじめから終わりまで通した（DB の変更は本物の PostgreSQL に当てた）。本物の Mac と Cloudflare・Supabase では、まだ動かしていない
+- 自動の公開（`deploy.yml`）と `GitHubの準備.command` は、書き方の確認（actionlint・bash -n）と、値を環境変数から受け取る部分（`deploy-helper.mjs render`）だけを確かめた。本物の GitHub・Cloudflare では、まだ動かしていない
