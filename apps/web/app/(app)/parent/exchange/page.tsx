@@ -113,7 +113,7 @@ function ExchangePage({ me }: { me: Me }) {
         <p className="text-sm font-bold text-ink-soft">相手：{ex.otherHousehold.displayName}</p>
         {ex.endReason && <p className="text-sm font-bold text-ink-soft">{endReasonLabel[ex.endReason]}</p>}
         {deadline && (
-          <p className="rounded-2xl border-2 border-sun-deep bg-sun-light p-3 text-sm font-bold">
+          <p className="rounded-2xl border border-sun-deep bg-sun-light p-3 text-sm font-bold">
             <span className="block text-base font-extrabold">⏰ {deadline}</span>
             {ex.status === "established" && (ex.receipt.mine || ex.receipt.other)
               ? "受け取っていない場合は「相手が来なかった」を押してください"
@@ -122,18 +122,20 @@ function ExchangePage({ me }: { me: Me }) {
         )}
       </section>
 
-      {/* 子供の画面（とどいた）と同じく、「出す」を上、「もらう」を下にする */}
-      <section className="rounded-3xl border-[3px] border-ink bg-cherry-light p-3">
-        <p className="text-xs font-extrabold">出す（{avatarEmoji(mineChild.avatar)} {mineChild.nickname}）</p>
-        <ToyList items={give} />
-      </section>
-      <p className="text-center text-xl font-extrabold" aria-hidden>⇅</p>
-      <section className="rounded-3xl border-[3px] border-ink bg-leaf-light p-3">
-        <p className="text-xs font-extrabold">
-          もらう（{avatarEmoji(theirChild.avatar)} {theirChild.nickname}さん{theirChild.ageBand && `・${theirChild.ageBand.replace("-", "〜")}さい`}）
-        </p>
-        <ToyList items={get} />
-      </section>
+      {/* 子供の画面（とどいた）と同じく、「出す」を上、「もらう」を下にする。パソコンでは左右に並べる（D-069） */}
+      <div className="space-y-4 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-3 md:space-y-0">
+        <section className="rounded-3xl border border-line bg-cherry-light p-3">
+          <p className="text-xs font-extrabold">出す（{avatarEmoji(mineChild.avatar)} {mineChild.nickname}）</p>
+          <ToyList items={give} />
+        </section>
+        <p className="text-center text-xl font-extrabold" aria-hidden><span className="md:hidden">⇅</span><span className="hidden md:inline">⇄</span></p>
+        <section className="rounded-3xl border border-line bg-leaf-light p-3">
+          <p className="text-xs font-extrabold">
+            もらう（{avatarEmoji(theirChild.avatar)} {theirChild.nickname}さん{theirChild.ageBand && `・${theirChild.ageBand.replace("-", "〜")}さい`}）
+          </p>
+          <ToyList items={get} />
+        </section>
+      </div>
 
       <ErrorText error={error} />
       <div className="grid gap-3">
@@ -155,7 +157,7 @@ function ExchangePage({ me }: { me: Me }) {
           <p className="text-sm font-bold text-ink-soft">{ex.receipt.mine ? "相手の受け取りの確認を待っています。" : "相手は受け取りを確認しました。"}</p>
         )}
         {actions.some((a) => TROUBLE_ACTIONS.includes(a)) && (
-          <div className="rounded-3xl border-[3px] border-dashed border-line bg-white/70 p-3">
+          <div className="rounded-3xl border border-dashed border-line bg-white/70 p-3">
             <p className="text-xs font-extrabold text-ink-soft">うまくいかなかったとき</p>
             <div className="mt-2 grid gap-2">
               {actions
@@ -214,7 +216,7 @@ function Messages({ exchangeId, partner }: { exchangeId: string; partner: string
         <button className="toy-btn text-xs" onClick={() => void load()}>更新</button>
       </div>
       <p className="text-xs font-bold text-ink-soft">日時と場所を決めましょう。交換が終わると、メッセージは削除されます。</p>
-      <ul className="space-y-1 rounded-2xl border-2 border-ink bg-sun-light p-3 text-xs font-bold">
+      <ul className="space-y-1 rounded-2xl border border-line bg-sun-light p-3 text-xs font-bold">
         <li className="text-sm font-extrabold">🛡️ 安全のために</li>
         {MEETING_SAFETY_TIPS.map((t) => (
           <li key={t}>・{t}</li>
@@ -226,7 +228,7 @@ function Messages({ exchangeId, partner }: { exchangeId: string; partner: string
         <ul className="space-y-2">
           {items.map((m) => (
             <li key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
-              <span className={`max-w-[80%] whitespace-pre-wrap rounded-2xl border-2 border-ink px-3 py-2 text-sm ${m.mine ? "bg-sky-light" : "bg-white"}`}>
+              <span className={`max-w-[80%] whitespace-pre-wrap rounded-2xl border border-line px-3 py-2 text-sm ${m.mine ? "bg-sky-light" : "bg-white"}`}>
                 {m.body}
               </span>
             </li>
@@ -264,7 +266,7 @@ function Messages({ exchangeId, partner }: { exchangeId: string; partner: string
         <button className="toy-btn toy-btn-blue" disabled={busy || !!problem}>送信</button>
       </form>
       {problem && (
-        <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {problem}</p>
+        <p className="rounded-2xl border border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {problem}</p>
       )}
     </section>
   );

@@ -86,7 +86,7 @@ function Toys({ items }: { items: ExchangeItem[] }) {
   return (
     <span className="flex flex-wrap gap-2">
       {items.map((i) => (
-        <span key={i.listingId} className="flex items-center gap-2 rounded-2xl border-2 border-ink bg-white p-1 pr-2">
+        <span key={i.listingId} className="flex items-center gap-2 rounded-2xl border border-line bg-white p-1 pr-2">
           <ToyPhoto id={i.listingId} url={i.coverImageUrl} size="sm" />
           <span className="text-sm font-bold"><ToyName name={i.name} reading={i.nameReading} /></span>
         </span>
@@ -122,7 +122,7 @@ function Incoming({ ex, onAnswered }: { ex: ChildExchange; onAnswered: (message:
   return (
     <li className="toy-card p-4">
       <p className="flex items-center gap-2 text-lg font-extrabold">
-        <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-ink bg-sun-light text-2xl" aria-hidden>
+        <span className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-sun-light text-2xl" aria-hidden>
           {avatarEmoji(from.avatar)}
         </span>
         <span>
@@ -170,7 +170,7 @@ function Thanks({ ex }: { ex: ChildExchange }) {
       </button>
     );
   }
-  const pick = (on: boolean) => `rounded-2xl border-[3px] p-2 font-bold ${on ? "border-ink bg-sun" : "border-ink/20 bg-white"}`;
+  const pick = (on: boolean) => `rounded-2xl border p-2 font-bold ${on ? "border-line bg-sun" : "border-line bg-white"}`;
   return (
     <div className="mt-3 rounded-2xl bg-sun-light p-3">
       <p className="text-base font-extrabold">スタンプを えらんでね</p>

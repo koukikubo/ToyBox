@@ -8,7 +8,7 @@ import { StoreProvider } from "@/lib/demo-store";
 export default function DemoLayout({ children }: { children: React.ReactNode }) {
   return (
     <StoreProvider>
-      <p role="note" className="flex items-center justify-center gap-2 border-b-[3px] border-ink bg-sun px-3 py-1.5 text-center text-xs font-bold">
+      <p role="note" className="flex items-center justify-center gap-2 border-b border-line bg-sun px-3 py-1.5 text-center text-xs font-bold">
         <span className="toy-sticker bg-white">みほん</span>
         実際のおもちゃや家庭ではありません（PIN：{DEMO_PARENT_PIN}）
       </p>

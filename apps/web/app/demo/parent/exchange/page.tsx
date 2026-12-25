@@ -98,14 +98,14 @@ function Detail() {
   return (
     <div className="bg-pop-stripes min-h-dvh">
       <DemoBar />
-      <main className="px-4 pb-10 pt-4">
+      <main className="mx-auto max-w-3xl px-4 pb-10 pt-4 md:px-8">
         <Link href="/demo/parent/" className="toy-btn text-sm">← ホーム</Link>
         <section className="toy-card mt-4 p-4">
           <h1 className="text-xl font-extrabold">交換の詳細</h1>
           <p className="mt-2"><span className="toy-sticker bg-sun text-sm">{exchangeStatusLabel[ex.status]}</span></p>
           {ex.endReason && <p className="mt-2 text-sm font-bold text-ink-soft">{endReasonLabel[ex.endReason]}</p>}
           {deadline && (
-            <p className="mt-3 rounded-2xl border-2 border-sun-deep bg-sun-light p-3 text-sm font-bold">
+            <p className="mt-3 rounded-2xl border border-sun-deep bg-sun-light p-3 text-sm font-bold">
               <span className="block text-base font-extrabold">⏰ {fmt(deadline.at)}{deadline.kind === "auto_complete" ? " に自動で完了" : " まで"}</span>
               {deadline.kind === "auto_complete"
                 ? "受け取っていない場合は「相手が来なかった」を押してください"
@@ -115,12 +115,12 @@ function Detail() {
         </section>
 
         {/* 子供の画面（とどいた）と同じく、「出す」を上、「もらう」を下にする */}
-        <section className="mt-4 rounded-3xl border-[3px] border-ink bg-cherry-light p-3">
+        <section className="mt-4 rounded-3xl border border-line bg-cherry-light p-3">
           <p className="text-xs font-extrabold">出す（{child(mineIsRequester ? ex.requesterChildId : ex.partnerChildId)?.nickname}）</p>
           <ToyList ids={myGive} />
         </section>
         <p className="my-1 text-center text-xl font-extrabold" aria-hidden>⇅</p>
-        <section className="rounded-3xl border-[3px] border-ink bg-leaf-light p-3">
+        <section className="rounded-3xl border border-line bg-leaf-light p-3">
           <p className="text-xs font-extrabold">もらう（{child(mineIsRequester ? ex.partnerChildId : ex.requesterChildId)?.nickname}さん）</p>
           <ToyList ids={myGet} />
         </section>
@@ -140,7 +140,7 @@ function Detail() {
             </button>
           ))}
           {actions.some((a) => TROUBLE_ACTIONS.includes(a)) && (
-            <div className="mt-2 rounded-3xl border-[3px] border-dashed border-line bg-white/70 p-3">
+            <div className="mt-2 rounded-3xl border border-dashed border-line bg-white/70 p-3">
               <p className="text-xs font-extrabold text-ink-soft">うまくいかなかったとき</p>
               <div className="mt-2 grid gap-2">
                 {actions.filter((a) => TROUBLE_ACTIONS.includes(a)).map((a) => (
@@ -163,7 +163,7 @@ function Detail() {
           <section className="toy-card mt-7 p-4">
             <h2 className="text-lg font-extrabold">💬 {partnerFamily?.displayName}とのメッセージ</h2>
             <p className="text-xs font-bold text-ink-soft">日時と場所を決めましょう。交換が終わると、メッセージは削除されます。</p>
-            <ul className="mt-3 space-y-1 rounded-2xl border-2 border-ink bg-sun-light p-3 text-xs font-bold">
+            <ul className="mt-3 space-y-1 rounded-2xl border border-line bg-sun-light p-3 text-xs font-bold">
               <li className="text-sm font-extrabold">🛡️ 安全のために</li>
               {MEETING_SAFETY_TIPS.map((t) => (
                 <li key={t}>・{t}</li>
@@ -174,7 +174,7 @@ function Detail() {
                 const mine = m.fromFamilyId === session.familyId;
                 return (
                   <li key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                    <span className={`max-w-[80%] rounded-2xl border-2 border-ink px-3 py-2 text-sm ${mine ? "bg-sky-light" : "bg-white"}`}>{m.text}</span>
+                    <span className={`max-w-[80%] rounded-2xl border border-line px-3 py-2 text-sm ${mine ? "bg-sky-light" : "bg-white"}`}>{m.text}</span>
                   </li>
                 );
               })}

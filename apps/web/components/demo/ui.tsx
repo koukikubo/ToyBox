@@ -19,20 +19,10 @@ export function useRequireMode(mode: "parent" | "child") {
 
 /** ロゴ。1文字ずつ色を変える */
 export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
-  const colors = ["text-cherry", "text-sun-deep", "text-sky-deep", "text-leaf", "text-tangerine"];
-  const text = "Toy or Toy";
-  let i = 0;
+  // 落ち着いた見た目にするため、1色で、傾けない（D-069）。「or」だけ色を変える
   return (
-    <span className={`font-extrabold tracking-tight ${size === "lg" ? "text-5xl" : "text-2xl"}`} aria-label={text}>
-      {text.split("").map((ch, k) =>
-        ch === " " ? (
-          <span key={k}> </span>
-        ) : (
-          <span key={k} aria-hidden className={`${colors[i++ % colors.length]} inline-block [text-shadow:2px_2px_0_var(--color-ink)] ${k % 2 ? "-rotate-3" : "rotate-3"}`}>
-            {ch}
-          </span>
-        ),
-      )}
+    <span className={`font-bold tracking-tight text-ink ${size === "lg" ? "text-4xl" : "text-xl"}`}>
+      Toy <span className="text-sky-deep">or</span> Toy
     </span>
   );
 }
@@ -48,12 +38,12 @@ function tileColor(seed: string): string {
 /** おもちゃの写真の代わり（プロトタイプでは絵文字）。おもちゃごとに背景の色を変える */
 export function ToyEmoji({ listing, size = "md" }: { listing: Pick<Listing, "emoji" | "id">; size?: "sm" | "md" | "lg" }) {
   const cls = {
-    sm: "h-14 w-14 text-3xl rounded-xl border-2",
-    md: "h-28 w-full text-6xl rounded-2xl border-[3px]",
-    lg: "h-56 w-full text-[7rem] rounded-3xl border-[3px]",
+    sm: "h-14 w-14 text-3xl rounded-xl border",
+    md: "h-28 w-full text-6xl rounded-2xl border",
+    lg: "h-56 w-full text-[7rem] rounded-3xl border",
   }[size];
   return (
-    <div className={`flex shrink-0 items-center justify-center border-ink ${tileColor(listing.id)} ${cls}`} aria-hidden>
+    <div className={`flex shrink-0 items-center justify-center border-line ${tileColor(listing.id)} ${cls}`} aria-hidden>
       {listing.emoji}
     </div>
   );
@@ -62,7 +52,7 @@ export function ToyEmoji({ listing, size = "md" }: { listing: Pick<Listing, "emo
 /** 「ありません」の表示。中身のあるカードより目立たないよう、点線の枠にする */
 export function EmptyNote({ children, big = false }: { children: ReactNode; big?: boolean }) {
   return (
-    <p className={`rounded-3xl border-[3px] border-dashed border-line bg-white/70 text-center font-bold text-ink-soft ${big ? "p-6 text-lg" : "p-4 text-sm"}`}>
+    <p className={`col-span-full rounded-3xl border border-dashed border-line bg-white/70 text-center font-bold text-ink-soft ${big ? "p-6 text-lg" : "p-4 text-sm"}`}>
       {children}
     </p>
   );
@@ -71,7 +61,7 @@ export function EmptyNote({ children, big = false }: { children: ReactNode; big?
 export function ErrorText({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <p role="alert" className="flex items-start gap-2 rounded-2xl border-[3px] border-cherry bg-cherry-light p-3 text-sm font-bold text-cherry-deep">
+    <p role="alert" className="flex items-start gap-2 rounded-2xl border border-cherry bg-cherry-light p-3 text-sm font-bold text-cherry-deep">
       <span aria-hidden>⚠️</span>
       {error}
     </p>
@@ -83,7 +73,7 @@ export function DemoBar() {
   const { state, session, setSession, reset } = useStore();
   const router = useRouter();
   return (
-    <div className="flex items-center gap-2 border-b-[3px] border-ink bg-ink px-3 py-2 text-xs text-white">
+    <div className="flex items-center gap-2 border-b border-line bg-ink px-3 py-2 text-xs text-white">
       <span className="shrink-0 font-bold">見本の家庭</span>
       <select
         aria-label="見本の家庭を切り替える"
@@ -144,7 +134,7 @@ export function ParentGate({ onClose }: { onClose: () => void }) {
         <p className="mt-1 text-sm text-ink-soft">PIN を入力してください（見本では {DEMO_PARENT_PIN}）</p>
         <div className="mt-4 flex justify-center gap-3" aria-label={`${pin.length}けた入力済み`}>
           {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={`h-5 w-5 rounded-full border-[3px] border-ink ${i < pin.length ? "bg-sky-deep" : "bg-white"}`} />
+            <span key={i} className={`h-5 w-5 rounded-full border border-line ${i < pin.length ? "bg-sky-deep" : "bg-white"}`} />
           ))}
         </div>
         <div className="mt-3 min-h-6">
@@ -200,7 +190,7 @@ function ParentButton({ onOpen }: { onOpen: () => void }) {
     <button
       aria-label="おうちのひと（1びょう ながおし）"
       title="おうちのひと（ながおし）"
-      className={`relative flex h-11 w-11 select-none items-center justify-center overflow-hidden rounded-full border-2 border-ink/40 bg-white/60 text-lg`}
+      className={`relative flex h-11 w-11 select-none items-center justify-center overflow-hidden rounded-full border border-line bg-white/60 text-lg`}
       onPointerDown={start}
       onPointerUp={stop}
       onPointerLeave={stop}
@@ -229,16 +219,16 @@ export function ChildShell({ active, children, badge = 0 }: { active: string; ch
   const [gate, setGate] = useState(false);
   const child = state.children.find((c) => c.id === session.childId);
   return (
-    <div className="bg-pop-dots flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b-[3px] border-ink bg-sky px-4 py-2">
+    <div className="phone-column bg-pop-dots flex flex-col">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-sky px-4 py-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full border-[3px] border-ink bg-white text-3xl">{child?.avatar}</span>
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-white text-3xl">{child?.avatar}</span>
           <span className="text-xl font-extrabold">{child?.nickname}</span>
         </div>
         <ParentButton onOpen={() => setGate(true)} />
       </header>
       <main className="flex-1 p-4 pb-32">{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 mx-auto grid max-w-md grid-cols-4 gap-1 border-t-[3px] border-ink bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <nav className="fixed inset-x-0 bottom-0 mx-auto grid max-w-md grid-cols-4 gap-1 border-t border-line bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {NAV.map((n) => {
           const on = active === n.href;
           return (
@@ -246,12 +236,12 @@ export function ChildShell({ active, children, badge = 0 }: { active: string; ch
               key={n.href}
               href={n.href}
               aria-current={on ? "page" : undefined}
-              className={`relative flex min-h-16 flex-col items-center justify-center rounded-2xl text-sm font-bold ${on ? `${n.color} border-[3px] border-ink` : "text-ink-soft"}`}
+              className={`relative flex min-h-16 flex-col items-center justify-center rounded-2xl text-sm font-bold ${on ? `${n.color} border border-line` : "text-ink-soft"}`}
             >
               <span className="text-3xl leading-none">{n.icon}</span>
               {n.label}
               {n.href === "/demo/child/inbox/" && badge > 0 && (
-                <span className="absolute -top-1 right-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-cherry text-sm font-extrabold text-white">
+                <span className="absolute -top-1 right-2 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-cherry text-sm font-extrabold text-white">
                   {badge}
                 </span>
               )}
@@ -272,5 +262,5 @@ export function useInboxCount(): number {
 
 /** 子供の画面の見出し */
 export function ChildTitle({ children }: { children: ReactNode }) {
-  return <h1 className="inline-block rounded-2xl border-[3px] border-ink bg-white px-4 py-1 text-2xl font-extrabold shadow-[3px_3px_0_var(--color-ink)]">{children}</h1>;
+  return <h1 className="text-2xl font-extrabold">{children}</h1>;
 }

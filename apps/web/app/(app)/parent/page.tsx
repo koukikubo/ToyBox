@@ -81,7 +81,7 @@ function Home({ me }: { me: Me }) {
   };
 
   return (
-    <ParentPage title="ホーム" household={me.household.displayName}>
+    <ParentPage title="ホーム" household={me.household.displayName} width="wide">
       <Link href="/parent/notifications/" className="toy-btn w-full justify-between">
         <span>🔔 お知らせ</span>
         {me.unreadNotifications > 0 ? (
@@ -101,7 +101,7 @@ function Home({ me }: { me: Me }) {
       ) : (
         <>
           <Section title="やること" icon="📌" count={todo}>
-            <ul className="space-y-4">
+            <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
               {pending.map((l) => (
                 <li key={l.id} className="toy-card p-4">
                   <span className="toy-sticker bg-sun">出品の確認</span>
@@ -147,7 +147,7 @@ function Home({ me }: { me: Me }) {
           </Section>
 
           <Section title="進行中の交換" icon="🔁">
-            <ul className="space-y-4">
+            <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
               {active.map((e) => (
                 <li key={e.id}>
                   <ExchangeCard ex={e} />
@@ -164,7 +164,7 @@ function Home({ me }: { me: Me }) {
         {me.children.length === 0 ? (
           <EmptyNote>まだ子供が登録されていません。</EmptyNote>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
             {me.children.map((c, i) => (
               <button
                 key={c.id}
@@ -185,7 +185,7 @@ function Home({ me }: { me: Me }) {
 
       {shown.length > 0 && (
         <Section title="公開中・交換中の出品" icon="🧸">
-          <ul className="space-y-3">
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {shown.map((l) => (
               <li key={l.id}>
                 <Link href={`/parent/listing/?id=${l.id}`} className="toy-card flex items-center gap-3 p-3">
@@ -202,7 +202,7 @@ function Home({ me }: { me: Me }) {
         </Section>
       )}
 
-      <nav className="grid gap-3 pt-2">
+      <nav className="grid gap-3 pt-2 md:grid-cols-2">
         <Link href="/parent/children/" className="toy-btn justify-between">👧 子供の登録・変更 <span aria-hidden>›</span></Link>
         <Link href="/parent/settings/" className="toy-btn justify-between">⚙️ 設定 <span aria-hidden>›</span></Link>
       </nav>

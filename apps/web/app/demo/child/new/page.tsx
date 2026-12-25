@@ -73,7 +73,7 @@ export default function NewListing() {
   }
 
   const choice = (selected: boolean) =>
-    `min-h-16 rounded-2xl border-[3px] p-3 text-lg font-bold ${selected ? "border-ink bg-sun shadow-[0_3px_0_var(--color-ink)]" : "border-ink/20 bg-white"}`;
+    `min-h-16 rounded-2xl border p-3 text-lg font-bold ${selected ? "border-line bg-sun shadow-sm" : "border-line bg-white"}`;
 
   return (
     <ChildShell active="/demo/child/mine/" badge={badge}>
@@ -85,7 +85,7 @@ export default function NewListing() {
         )}
         <span className="flex gap-1.5" aria-label={`${STEPS.length}このうち ${step + 1}こめ`}>
           {STEPS.map((_, i) => (
-            <span key={i} className={`h-4 w-4 rounded-full border-2 border-ink ${i < step ? "bg-leaf" : i === step ? "bg-sun" : "bg-white"}`} />
+            <span key={i} className={`h-4 w-4 rounded-full border border-line ${i < step ? "bg-leaf" : i === step ? "bg-sun" : "bg-white"}`} />
           ))}
         </span>
       </div>

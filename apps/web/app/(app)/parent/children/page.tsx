@@ -127,7 +127,7 @@ function ChildForm({ child, onClose }: { child?: Child; onClose: () => void }) {
               role="radio"
               aria-checked={avatar === key}
               aria-label={key}
-              className={`rounded-2xl border-[3px] p-1 text-3xl ${avatar === key ? "border-ink bg-sun" : "border-transparent bg-white"}`}
+              className={`rounded-2xl border p-1 text-3xl ${avatar === key ? "border-line bg-sun" : "border-transparent bg-white"}`}
               onClick={() => setAvatar(key)}
             >
               {emoji}
@@ -142,7 +142,7 @@ function ChildForm({ child, onClose }: { child?: Child; onClose: () => void }) {
       </div>
       {child &&
         (confirmDelete ? (
-          <div className="space-y-2 rounded-2xl border-[3px] border-cherry bg-cherry-light p-3">
+          <div className="space-y-2 rounded-2xl border border-cherry bg-cherry-light p-3">
             <p className="text-sm font-bold">
               {child.nickname} を削除すると、出しているおもちゃは取り下げ、お気に入りも消えます。元に戻せません。
               （交換の途中なら、終わるまで削除できません）

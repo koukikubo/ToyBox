@@ -23,7 +23,7 @@ export default function ChildHome() {
   return (
     <ChildShell active="/demo/child/" badge={badge}>
       <ChildTitle>おもちゃを さがそう</ChildTitle>
-      <label className="mt-4 flex items-center gap-2 rounded-2xl border-[3px] border-ink bg-white px-3">
+      <label className="mt-4 flex items-center gap-2 rounded-2xl border border-line bg-white px-3">
         <span aria-hidden className="text-2xl">🔍</span>
         <input
           className="min-h-14 w-full bg-transparent text-lg outline-none"
@@ -41,7 +41,7 @@ export default function ChildHome() {
               key={c ?? "all"}
               onClick={() => setCat(c)}
               aria-pressed={on}
-              className={`flex min-h-12 shrink-0 items-center gap-1 rounded-full border-[3px] border-ink px-4 text-base font-bold ${on ? "bg-sun shadow-[0_3px_0_var(--color-ink)]" : "bg-white"}`}
+              className={`flex min-h-12 shrink-0 items-center gap-1 rounded-full border border-line px-4 text-base font-bold ${on ? "bg-sun shadow-sm" : "bg-white"}`}
             >
               <span aria-hidden>{c ? CATEGORY_ICON[c] : "🌈"}</span>
               {c ?? "ぜんぶ"}
@@ -64,7 +64,7 @@ export default function ChildHome() {
         })}
       </ul>
       {toys.length === 0 && (
-        <div className="mt-8 rounded-3xl border-[3px] border-dashed border-line bg-white/70 p-6 text-center">
+        <div className="mt-8 rounded-3xl border border-dashed border-line bg-white/70 p-6 text-center">
           <p className="text-5xl" aria-hidden>🙈</p>
           <p className="mt-2 text-lg font-bold">みつからなかったよ</p>
         </div>

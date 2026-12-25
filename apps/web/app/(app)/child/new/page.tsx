@@ -172,7 +172,7 @@ function NewListingPage({ child }: { child: Child }) {
   }
 
   const choice = (selected: boolean) =>
-    `min-h-16 rounded-2xl border-[3px] p-3 text-lg font-bold ${selected ? "border-ink bg-sun shadow-[0_3px_0_var(--color-ink)]" : "border-ink/20 bg-white"}`;
+    `min-h-16 rounded-2xl border p-3 text-lg font-bold ${selected ? "border-line bg-sun shadow-sm" : "border-line bg-white"}`;
 
   return (
     <ChildShell child={child} active="/child/mine/">
@@ -184,7 +184,7 @@ function NewListingPage({ child }: { child: Child }) {
         )}
         <span className="flex gap-1.5" aria-label={`${STEPS.length}このうち ${step + 1}こめ`}>
           {STEPS.map((_, i) => (
-            <span key={i} className={`h-4 w-4 rounded-full border-2 border-ink ${i < step ? "bg-leaf" : i === step ? "bg-sun" : "bg-white"}`} />
+            <span key={i} className={`h-4 w-4 rounded-full border border-line ${i < step ? "bg-leaf" : i === step ? "bg-sun" : "bg-white"}`} />
           ))}
         </span>
       </div>
@@ -199,7 +199,7 @@ function NewListingPage({ child }: { child: Child }) {
                 <ToyPhoto id={p.imageId} url={p.url} alt={`しゃしん ${i + 1}`} />
                 <button
                   onClick={() => setPhotos(photos.filter((x) => x.imageId !== p.imageId))}
-                  className="absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink bg-white font-extrabold"
+                  className="absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-white font-extrabold"
                   aria-label={`しゃしん ${i + 1} を けす`}
                 >
                   ×
@@ -210,7 +210,7 @@ function NewListingPage({ child }: { child: Child }) {
               <button
                 onClick={() => fileInput.current?.click()}
                 disabled={uploading}
-                className="flex aspect-square flex-col items-center justify-center rounded-2xl border-[3px] border-dashed border-ink bg-white text-sm font-bold"
+                className="flex aspect-square flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white text-sm font-bold"
               >
                 <span className="text-4xl" aria-hidden>{uploading ? "⏳" : "📷"}</span>
                 {uploading ? "おくってるよ" : "とる"}
@@ -257,7 +257,7 @@ function NewListingPage({ child }: { child: Child }) {
             </label>
           )}
           {name.trim() !== "" && nameProblem && (
-            <p className="mt-2 rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-base font-bold" role="status">⚠️ {nameProblem}</p>
+            <p className="mt-2 rounded-2xl border border-cherry bg-cherry-light p-2 text-base font-bold" role="status">⚠️ {nameProblem}</p>
           )}
         </section>
       )}
@@ -292,7 +292,7 @@ function NewListingPage({ child }: { child: Child }) {
             <textarea className="toy-input mt-1 w-full" rows={3} maxLength={LISTING_DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} />
           </label>
           {descriptionProblem && (
-            <p className="mt-2 rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-base font-bold" role="status">⚠️ {descriptionProblem}</p>
+            <p className="mt-2 rounded-2xl border border-cherry bg-cherry-light p-2 text-base font-bold" role="status">⚠️ {descriptionProblem}</p>
           )}
         </section>
       )}

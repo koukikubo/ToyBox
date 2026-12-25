@@ -1,15 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { M_PLUS_Rounded_1c } from "next/font/google";
 import "./globals.css";
 
-// 丸みのある書体。ビルド時に取り込み、自分のドメインから配信する（外部への読み込みを増やさない）
-const rounded = M_PLUS_Rounded_1c({
-  weight: ["500", "700", "800"],
-  subsets: ["latin"],
-  variable: "--font-rounded",
-  display: "swap",
-  preload: false,
-});
+// 書体は、端末に入っているゴシック体を使う（globals.css。読み込みを増やさない。D-069）
 
 export const metadata: Metadata = {
   title: "Toy or Toy",
@@ -22,14 +14,15 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#5ec8f2",
+  themeColor: "#f6f5f1",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ja" className={rounded.variable}>
+    <html lang="ja">
       <body>
-        <div className="app-column mx-auto min-h-dvh max-w-md">{children}</div>
+        {/* 幅は画面ごとに決める：子供とログイン前はスマホの幅の列（.phone-column）、保護者は広く使う（D-069） */}
+        {children}
       </body>
     </html>
   );

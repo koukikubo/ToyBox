@@ -89,10 +89,10 @@ function ListingPage({ me }: { me: Me }) {
           <section className="toy-card space-y-3 p-4">
             <span className="toy-sticker bg-sun">{listingStatusLabel[l.status]}</span>
             {/* 承認の前に、すべての写真を大きく見せる（FR-021） */}
-            <div className="grid gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {l.images.map((img, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={img.url} src={img.url} alt={`写真 ${i + 1}`} className="w-full rounded-2xl border-[3px] border-ink" />
+                <img key={img.url} src={img.url} alt={`写真 ${i + 1}`} className="w-full rounded-2xl border border-line" />
               ))}
             </div>
             <h2 className="text-xl font-extrabold">{l.name}</h2>
@@ -222,7 +222,7 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
           <input className="toy-input w-full" value={nameReading} maxLength={LISTING_NAME_READING_MAX} onChange={(e) => setNameReading(e.target.value)} />
         </Field>
       )}
-      {name.trim() !== "" && nameProblem && <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {nameProblem}</p>}
+      {name.trim() !== "" && nameProblem && <p className="rounded-2xl border border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {nameProblem}</p>}
       <Field label="カテゴリ">
         <select className="toy-input w-full" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           {(categories.length ? categories : [listing.category]).map((c) => (
@@ -264,8 +264,8 @@ function EditForm({ listing, onClose }: { listing: ListingDetail; onClose: (save
             max={untilRange.max} value={availableUntil} onChange={(e) => setAvailableUntil(e.target.value)} />
         </Field>
       )}
-      {phraseProblem && <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {phraseProblem}</p>}
-      {descriptionProblem && <p className="rounded-2xl border-2 border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {descriptionProblem}</p>}
+      {phraseProblem && <p className="rounded-2xl border border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {phraseProblem}</p>}
+      {descriptionProblem && <p className="rounded-2xl border border-cherry bg-cherry-light p-2 text-sm font-bold" role="status">⚠️ {descriptionProblem}</p>}
       <ErrorText error={error} />
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className="toy-btn" onClick={() => onClose(false)}>やめる</button>
