@@ -15,6 +15,21 @@ supabase_cli() {
   if [ -n "${SUPABASE_BIN:-}" ]; then "$SUPABASE_BIN" "$@"; else npx --yes supabase@3.7.0 "$@"; fi
 }
 
+# GitHub の入力欄に貼ると、うしろに改行や空白が付くことがある。どの値にも空白は入らないので、取り除いてから使う
+for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID STAGING_DB_URL ACCOUNT_SUBDOMAIN STAGING_PROJECT_REF \
+  STAGING_PUBLISHABLE_KEY STAGING_IMAGES_KV_ID STAGING_HYPERDRIVE_ID TEAM_NAME STAGING_ACCESS_AUD; do
+  value="${!name:-}"
+  trimmed="${value//[[:space:]]/}"
+  if [ "$value" != "$trimmed" ]; then
+    # 秘密は、取り除いたあとの形でも記録に出ないように、GitHub に伏せてもらう
+    case "$name" in
+      CLOUDFLARE_* | STAGING_DB_URL) if [ "${GITHUB_ACTIONS:-}" = "true" ]; then echo "::add-mask::$trimmed"; fi ;;
+    esac
+    export "$name=$trimmed"
+    echo "（$name に入っていた改行や空白を取り除きました）"
+  fi
+done
+
 # 値を入れた設定ファイルの写しを作る（値が足りなければ、何もせずに止まる）
 node scripts/deploy-helper.mjs render
 

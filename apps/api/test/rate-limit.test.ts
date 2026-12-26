@@ -88,6 +88,10 @@ describe("写真の送信（1家庭で1時間に30枚）", () => {
 describe("それ以外（1人で1分に120回）", () => {
   it("121回目は 429", async () => {
     const fam = await newFamily();
+    // Workers の回数の窓は、時計の1分ごとに区切られる（miniflare も同じ）。
+    // 121回の途中で分が変わると数え直しになり、たまたま失敗するので、分の終わりが近ければ次の分まで待つ
+    const intoMinute = Date.now() % 60_000;
+    if (intoMinute > 40_000) await new Promise((r) => setTimeout(r, 60_000 - intoMinute + 200));
     let last = 0;
     for (let i = 0; i < 121; i++) last = (await call("/v1/categories", { token: fam.token })).status;
     expect(last).toBe(429);
